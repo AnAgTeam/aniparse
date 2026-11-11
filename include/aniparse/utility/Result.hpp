@@ -106,13 +106,60 @@ inline auto make_request_error(RequestErrorCode code, std::string message,
 	});
 }
 
+template<typename T>
+class RequestTask;
+
+namespace detail {
+template<typename T>
+class RequestPromise : public asyncnet::NetworkPromise<Result<T>> {
+    using Base = asyncnet::NetworkPromise<Result<T>>;
+
+public:
+    RequestTask<T> get_return_object() noexcept;
+
+    void unhandled_exception() noexcept {
+        try {
+            throw;
+        } catch (tl::bad_expected_access<RequestError>& failure) {
+            try {
+                this->return_value(unexpected(std::move(failure).error()));
+            } catch (...) {
+                // Preserve an exception raised while storing the result too.
+                Base::unhandled_exception();
+            }
+        } catch (...) {
+            Base::unhandled_exception();
+        }
+    }
+};
+} // namespace detail
+
 /**
  * @brief The return type of every asynchronous, cancellable operation that may hit
  * the network: an awaitable task yielding a @ref Result.
  * @tparam T The success value type the task yields.
- * @note A task carrying no value uses a placeholder success type; T = void leaves
- *       the coroutine promise unset.
+ * @note Calling Result::value() on a failure inside the coroutine propagates its
+ *       RequestError into this task's result, unless a local catch intercepts it.
+ *       Explicit inspection and co_return of an unexpected value remain supported.
+ *       Other exceptions are stored and rethrown when retrieving the result;
+ *       task creation may also throw. This is not a no-throw foreign-function boundary.
+ * @note A reference obtained from value() borrows its Result. Keep the owning
+ *       result/task alive, or move/copy the value into a local owning variable.
  */
 template<typename T>
-using RequestTask = asyncnet::NetworkTask<Result<T>>;
+class [[nodiscard]] RequestTask
+    : public asyncnet::NetworkTask<Result<T>, detail::RequestPromise<T>> {
+    using Base = asyncnet::NetworkTask<Result<T>, detail::RequestPromise<T>>;
+
+public:
+    RequestTask() noexcept = default;
+    explicit RequestTask(typename Base::coroutine_handle handle) noexcept : Base{handle} {}
+};
+
+namespace detail {
+template<typename T>
+RequestTask<T> RequestPromise<T>::get_return_object() noexcept {
+    return RequestTask<T>{std::coroutine_handle<RequestPromise>::from_promise(*this)};
+}
+} // namespace detail
 } // namespace aniparse

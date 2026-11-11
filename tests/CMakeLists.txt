@@ -29,6 +29,7 @@ add_executable(aniparse-tests
 	"HtmlTextTest.cpp"
 	"NumberTest.cpp"
 	"CoroutinesTest.cpp"
+	"RequestTaskTest.cpp"
 	"SearchValidationTest.cpp"
 	"CssSelectorTest.cpp"
 	"SelectorSourceTest.cpp"

@@ -20,3 +20,22 @@ add_executable(json-decode-benchmark json/Benchmark.cpp
 	$<TARGET_OBJECTS:json-decode-lazy>)
 target_link_libraries(json-decode-benchmark PRIVATE aniparse)
 set_property(TARGET json-decode-benchmark PROPERTY CXX_STANDARD 23)
+
+add_executable(request-task-benchmark
+    request-task/Benchmark.cpp
+    request-task/Operations.cpp
+)
+target_link_libraries(request-task-benchmark PRIVATE aniparse)
+set_property(TARGET request-task-benchmark PROPERTY CXX_STANDARD 23)
+# Keep operation bodies separate from the timing loop, including in LTO builds.
+set_property(TARGET request-task-benchmark PROPERTY INTERPROCEDURAL_OPTIMIZATION FALSE)
+
+if(ANIPARSE_BUILD_TESTS)
+    add_executable(request-task-experiment-tests
+        request-task/ShortCircuitTest.cpp
+        ../tests/catch_amalgamated.cpp
+    )
+    target_link_libraries(request-task-experiment-tests PRIVATE aniparse)
+    set_property(TARGET request-task-experiment-tests PROPERTY CXX_STANDARD 23)
+    add_test(NAME request-task-experiment-tests COMMAND request-task-experiment-tests)
+endif()

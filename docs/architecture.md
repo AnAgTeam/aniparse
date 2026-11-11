@@ -136,10 +136,98 @@ Transport receives prepared HTTP requests and session cookies, never a complete
 `ParserConfig`. `RequestContext` applies profile settings and application
 fallbacks before dispatch. `HttpResponse` describes an HTTP response in
 `net/Response.hpp`; `Result<T>` carries the value or a `RequestError` for an operation. Results,
-errors and cancellable task aliases are declared in `utility/Result.hpp`.
+errors and cancellable tasks are declared in `utility/Result.hpp`.
 
 `RequestTask<T>` names a cancellable task yielding `Result<T>`. An operation
 may return cached or local data without performing network I/O.
+
+### Propagating request errors
+
+Inside a `RequestTask`, use `.value()` when a failed operation should end the
+current operation with the same `RequestError`:
+
+```cpp
+RequestTask<std::string> load_body(RequestContext context, GetRequest request) {
+    auto response = (co_await context.request(std::move(request))).value();
+    co_return std::move(response.body);
+}
+```
+
+The promise catches `tl::bad_expected_access<RequestError>` and moves its error
+into the task's `Result`. All error fields survive; local objects are destroyed
+by ordinary exception unwinding. This applies to any matching exception escaping
+the coroutine body, including `.value()` in a synchronous helper. Local catches,
+including `catch (...)`, can intercept it first. Keep broad parsing catches scoped
+to the parsing work to avoid reclassifying request errors as malformed responses.
+
+Explicit checking remains supported: retain the result, inspect `if (!result)`,
+and recover, add context, or `co_return unexpected(std::move(result).error())`.
+`operator*` and `operator->` still require success; they do not propagate errors.
+The bundled `tl::expected<void, E>` has no `.value()` observer, so inspect void
+results explicitly. Copy/move a successful value into a local owning variable;
+a reference returned by `.value()` does not extend the owning result/task lifetime.
+
+Other exceptions (including allocation failures and errors with a different error
+type) remain stored as `exception_ptr` and are rethrown when retrieving the result.
+Failure to store a propagated error also follows that policy. Task creation can
+throw before the coroutine body's handler runs. Consumers must contain C++
+exceptions at foreign-language boundaries separately; this API is not `noexcept`.
+
+`RequestTask` uses its own promise while inheriting asyncnet task cancellation,
+progress, and await behavior. Consumers must rebuild together with this change;
+it changes the concrete task type and is not an ABI-compatible library swap.
+
+### Request task microbenchmark
+
+Configure a Release build with `ANIPARSE_BUILD_BENCHMARKS=ON`, build target
+`request-task-benchmark`, and run `benchmarks/request-task-benchmark` in that build.
+It prints CSV comparing the original asyncnet task with explicit checks, the
+request promise with explicit checks, the request promise with `.value()`, and
+an ordinary `NetworkTask<int>` chain propagating exceptions without `Result`.
+The exception-only leaf throws the same typed exception and error payload as
+`.value()`; intermediate promises store and rethrow the same exception through
+`exception_ptr`, and the outer consumer catches it. This still crosses each
+coroutine promise; it is not one uninterrupted synchronous stack unwind.
+Depth is the number of propagation layers above the leaf request. Workloads use
+0%, 1%, and 100% errors at depths 1, 4, and 16; the mixed case has one failure per
+hundred operations. Error strings exceed short-string storage.
+
+Each operation includes task creation, execution, result validation and destruction.
+There is no HTTP, scheduler, or artificial delay. Separate translation units keep
+the timing loop from inlining the operation bodies; each case is warmed up and
+reported as the median of twelve samples with rotating implementation order.
+The result measures CPU cost for this synthetic workload, not request latency or
+allocation counts. Exception propagation can repeat at every `.value()` layer.
+
+The benchmark also includes an isolated experiment in
+`benchmarks/request-task/ShortCircuitTask.hpp`:
+
+```cpp
+auto value = co_await experiment::unpack(co_await load_value());
+```
+
+On success `unpack` returns an owned value. On failure it stores the error outside
+the frame, disarms the task owner's coroutine handle, destroys the suspended
+frame (including its locals), then transfers to the continuation. It does not
+throw and cannot be intercepted by a local catch. The external state keeps the
+result readable even when a consumer retains an lvalue task after completion.
+Normal completion still uses final suspension; the early exit explicitly handles
+cleanup and notification without reaching the body's `final_suspend`.
+
+This requires cooperation from the experimental task's promise and ownership
+model; `unpack` cannot short-circuit an ordinary `RequestTask`. Simply notifying
+the parent would leave locals alive and the coroutine resumable, while destroying
+the existing RequestTask frame would also destroy its result and leave its owner
+with a dangling handle.
+
+Two additional CSV columns compare `unpack` with explicit checks on the same
+experimental task. Both include one extra heap allocation per task for external
+state, plus the inherited promise's unused result storage. This is a correctness
+prototype, not an optimized replacement for RequestTask. It supports a single
+consumer, move-only and void values, and basic nested network cancellation; it
+has no gather integration, concurrent observers or public raw-handle API. With
+both benchmarks and tests enabled, `request-task-experiment-tests` checks cleanup
+before continuation, retained tasks, suspension, cancellation and exceptions.
 
 
 ## Media transport ownership
