@@ -52,14 +52,37 @@ TEST_CASE("JSON strictness and diagnostics are independent compile-time policies
 TEST_CASE("Default JSON policy follows the library build and permits explicit overrides", "[json-decode]") {
     const auto input = boost::json::parse(R"({"child":{"count":false},"id":7})");
     auto result = json::decode<Model>(input);
-#if defined(ANIPARSE_JSON_CHECKS) && ANIPARSE_JSON_CHECKS
+#if ANIPARSE_JSON_DIAGNOSTICS
     static_assert(std::is_same_v<typename decltype(result)::error_type, json::DecodeError>);
-    REQUIRE_FALSE(result);
-    CHECK(result.error().path == "$.child.count");
 #else
     static_assert(std::is_same_v<typename decltype(result)::error_type, boost::system::error_code>);
+#endif
+#if ANIPARSE_JSON_STRICT
+    REQUIRE_FALSE(result);
+#if ANIPARSE_JSON_DIAGNOSTICS
+    CHECK(result.error().path == "$.child.count");
+#else
+    CHECK(result.error() == boost::json::try_value_to<Model>(input, json::Strict{}).error());
+#endif
+#else
     REQUIRE(result);
     CHECK_FALSE(result->child);
+#endif
+
+    // Required failures are diagnosed in production too. The suppressed child
+    // failure must not replace the path of the later required field.
+    auto broken = input;
+    broken.at("id") = "invalid";
+    auto failure = json::decode<Model>(broken);
+    REQUIRE_FALSE(failure);
+#if ANIPARSE_JSON_DIAGNOSTICS
+#if ANIPARSE_JSON_STRICT
+    CHECK(failure.error().path == "$.child.count");
+#else
+    CHECK(failure.error().path == "$.id");
+#endif
+#else
+    CHECK_FALSE(failure.error().message().empty());
 #endif
     REQUIRE(json::decode<Model>(input, nullptr));
     REQUIRE(json::decode<Model>(input, json::Diagnostics{}));

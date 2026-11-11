@@ -50,7 +50,7 @@ independent of catalog selection; image-container routes have no catalog ID.
 | Handle failures | aniparse::RequestError and aniparse::RequestErrorCode |
 | Pull data out of HTML | aniparse::html::HTMLDocument, aniparse::html::DOMElementView |
 | Decode JSON models | @ref json-models — Boost conversion and explicit tolerant fields |
-| Read individual JSON fields | aniparse/json/Json.hpp — field lookups that never throw |
+| Traverse dynamic JSON | Boost.JSON DOM — `if_contains`, `if_object`, `if_array` |
 | Offer search filters | aniparse::SearchCapabilities, aniparse::validate_query |
 | Route a URL to a parser | aniparse::ParserStore, aniparse::ParsedUrl |
 

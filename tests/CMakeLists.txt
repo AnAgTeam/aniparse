@@ -35,8 +35,6 @@ add_executable(aniparse-tests
 	"RegexSourceTest.cpp"
 	"CatalogSinkTest.cpp"
 	"JsParserTest.cpp"
-	"JsonAccessTest.cpp"
-	"JsonViewTest.cpp"
 	"JsonConversionTest.cpp"
 	"JsonDecodeTest.cpp"
 	"JsonDecodeCompatibilityTest.cpp"

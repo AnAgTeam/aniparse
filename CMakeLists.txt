@@ -5,7 +5,8 @@ cmake_minimum_required (VERSION 3.18)
 option(ANIPARSE_BUILD_TESTS "build tests, Default=OFF" OFF)
 option(ANIPARSE_BUILD_EXAMPLES "build examples, Default=OFF" OFF)
 option(ANIPARSE_BUILD_BENCHMARKS "build microbenchmarks, Default=OFF" OFF)
-option(ANIPARSE_JSON_CHECKS "enable Strict and Diagnostics for default JSON model decoding" OFF)
+option(ANIPARSE_JSON_DIAGNOSTICS "include paths and type details in JSON conversion errors" ON)
+option(ANIPARSE_JSON_STRICT "reject malformed tolerant JSON fields" ${ANIPARSE_BUILD_TESTS})
 option(ANIPARSE_ANALYZE "MSVC /analyze lifetime gate (slow; CI leg)" OFF)
 
 # HTTP backends. The parse core is backend-neutral (talks only to HttpClient);
@@ -156,7 +157,6 @@ add_library(aniparse ${aniparse_library_type}
 	"include/aniparse/media/Serialization.hpp"
 	"src/source/Authentication.cpp" "include/aniparse/source/Authentication.hpp"
 
-	"src/json/View.cpp" "include/aniparse/json/View.hpp"
 	"include/aniparse/runtime/DecodeResponse.hpp"
 	"include/aniparse/json/Conversion.hpp" "include/aniparse/utility/Tolerant.hpp"
 	"include/aniparse/json/Decode.hpp" "include/aniparse/json/DecodeError.hpp"
@@ -224,13 +224,14 @@ target_compile_options(aniparse PUBLIC
 # library to rediscover it and reach for the (std::max)(...) parenthesis trick.
 target_compile_definitions(aniparse PUBLIC
 	ANIPARSE_VERSION="${PROJECT_VERSION}"
-	ANIPARSE_JSON_CHECKS=$<BOOL:${ANIPARSE_JSON_CHECKS}>
+	ANIPARSE_JSON_DIAGNOSTICS=$<BOOL:${ANIPARSE_JSON_DIAGNOSTICS}>
+	ANIPARSE_JSON_STRICT=$<BOOL:${ANIPARSE_JSON_STRICT}>
 	$<$<PLATFORM_ID:Windows>:NOMINMAX>
 )
 
 # Opt-in MSVC static lifetime analysis (a separate, slow CI leg — not per-build).
 # The C++ Core Guidelines lifetime rules catch dangling views/pointers at compile
-# time (e.g. `std::string_view v = json::str(...)` -> C26815/C26449). Scoped to our
+# time (e.g. a string_view bound to a temporary string -> C26815/C26449). Scoped to our
 # sources only (PRIVATE), system headers excluded, the lifetime rules promoted to
 # errors so a regression fails the build; the noisier style rules stay non-fatal.
 if (ANIPARSE_ANALYZE AND MSVC)

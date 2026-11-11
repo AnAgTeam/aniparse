@@ -44,6 +44,11 @@ not claim reading capability. The fixture also supplies two recommendations for
 Add chapters/pages, URL opening, search or authentication only when supported.
 The other examples use the same fixture getter to keep each feature visible.
 
+For a JSON-backed source, follow the [JSON model guide](../docs/json-models.md):
+fetch through `request_json`, decode a source-owned response model with
+`decode_response`, and map that model to the returned domain values. The guide
+also covers custom converters and testing tolerant metadata with diagnostics.
+
 Keep getter/profile objects alive through member coroutine completion. Persist
 parser ID, catalog ID, media kind and serialized data together. Restore only
 known formats, preserving compatibility with data the source previously emitted.

@@ -28,8 +28,21 @@ struct Diagnostics {};
 // This definition is shared by the library and its CMake consumers. An explicit
 // conversion context replaces the default; compose this type into a context
 // tuple to keep the build policy alongside custom converters.
-#if defined(ANIPARSE_JSON_CHECKS) && ANIPARSE_JSON_CHECKS
+// Consumers outside CMake use the production defaults unless they supply the
+// definitions of their prebuilt library explicitly.
+#ifndef ANIPARSE_JSON_DIAGNOSTICS
+#define ANIPARSE_JSON_DIAGNOSTICS 1
+#endif
+#ifndef ANIPARSE_JSON_STRICT
+#define ANIPARSE_JSON_STRICT 0
+#endif
+
+#if ANIPARSE_JSON_STRICT && ANIPARSE_JSON_DIAGNOSTICS
 using DefaultContext = std::tuple<Strict, Diagnostics>;
+#elif ANIPARSE_JSON_STRICT
+using DefaultContext = Strict;
+#elif ANIPARSE_JSON_DIAGNOSTICS
+using DefaultContext = Diagnostics;
 #else
 using DefaultContext = std::nullptr_t;
 #endif

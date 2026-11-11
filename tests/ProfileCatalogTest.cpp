@@ -79,8 +79,10 @@ TEST_CASE("Malformed profile fields reject the signed catalog", "[profile-catalo
 	for (auto fields : {
 	    R"({"profiles":[]})", R"({"profiles":null})", R"({"profiles":{"":{}}})",
 	    R"({"profiles":{"p":[]}})", R"({"profiles":{"p":{"mirrors":42}}})",
+	    R"({"profiles":{"p":{"mirrors":null}}})",
 	    R"({"profiles":{"p":{"mirrors":[42]}}})", R"({"profiles":{"p":{"mirrors":[""]}}})",
 	    R"({"profiles":{"p":{"canonical_base_url":42}}})",
+	    R"({"profiles":{"p":{"canonical_base_url":null}}})",
 	    R"({"profiles":{"p":{"canonical_base_url":""}}})"}) {
 		INFO(fields);
 		const auto text = std::string(R"({"schema_version":1,"revision":1,"parsers":{"Example":)") + fields + "}}";

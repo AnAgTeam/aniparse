@@ -74,7 +74,7 @@ Applications select which implementations to compile and register.
   the consumer explicitly chooses which authenticated context to use.
 - **Choose the HTTP backend.** Curl and Apple NSURLSession implement the same
   `HttpClient` interface. Cancellable coroutine operations return `Result<T>`
-  errors; HTML/DOM, CSS selectors and JSON helpers support source implementations.
+  errors; HTML/DOM, CSS selectors and JSON model conversion support source implementations.
 - **Apply signed source settings.** `SourceOverrides` can replace declared domains,
   profile origins, selectors and patterns without replacing compiled parser code.
   Protocol or parsing-logic changes still require an implementation update.
@@ -213,6 +213,8 @@ cmake --build build
 |---|---|---|
 | `ANIPARSE_BUILD_TESTS` | `OFF` | Build tests |
 | `ANIPARSE_BUILD_EXAMPLES` | `OFF` | Build examples |
+| `ANIPARSE_JSON_DIAGNOSTICS` | `ON` | Include paths and type details in JSON conversion errors. |
+| `ANIPARSE_JSON_STRICT` | `${ANIPARSE_BUILD_TESTS}` | Reject malformed tolerant JSON fields. Test builds default to strict conversion; library builds retain tolerance. |
 | `ANIPARSE_CURL_BACKEND` | `ON` | Build the curl HTTP backend (pulls in `libasyncnet` + curl). Turn off to build a transport-free core and supply your own backend. |
 | `ANIPARSE_NSURLSESSION_BACKEND` | `OFF` | Build the NSURLSession HTTP backend (Apple platforms). |
 | `ANIPARSE_SHARED` | `OFF` | Build a shared library (`.dll` / `.so` / `.dylib`) instead of a static one. Seeded from `BUILD_SHARED_LIBS` if you set that instead. |
@@ -247,6 +249,10 @@ pkg-config --libs --cflags aniparse
 ---
 
 ## Examples
+
+For JSON responses, see the [model conversion guide](docs/json-models.md):
+`decode_response`, required/optional/tolerant fields, custom converters, ownership
+and the independent `ANIPARSE_JSON_DIAGNOSTICS` / `ANIPARSE_JSON_STRICT` build options.
 
 The examples live in the [`examples/`](examples/) directory. To build them:
 

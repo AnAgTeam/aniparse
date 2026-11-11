@@ -9,6 +9,7 @@
 
 #include <string>
 #include <string_view>
+#include <limits>
 #include <vector>
 
 using namespace aniparse;
@@ -180,4 +181,99 @@ TEST_CASE("decode_overrides treats a missing required field as bad format") {
 	auto result = decode_overrides(no_revision, "sig", verifier);
 	REQUIRE_FALSE(result.has_value());
 	CHECK(result.error() == OverridesError::BadFormat);
+}
+
+TEST_CASE("decode_overrides preserves numeric counter representations") {
+	StubVerifier verifier(true);
+	SECTION("floating counters retain truncation") {
+		auto result = decode_overrides(R"({"schema_version":1.75,"revision":7.875})", "sig", verifier);
+		REQUIRE(result);
+		CHECK(result->revision == 7);
+	}
+	SECTION("integer revisions do not pass through floating point") {
+		auto result = decode_overrides(R"({"schema_version":1,"revision":9007199254740993})", "sig", verifier);
+		REQUIRE(result);
+		CHECK(result->revision == 9007199254740993ULL);
+	}
+	SECTION("the full unsigned revision range is preserved") {
+		auto result = decode_overrides(R"({"schema_version":1,"revision":18446744073709551615})", "sig", verifier);
+		REQUIRE(result);
+		CHECK(result->revision == std::numeric_limits<std::uint64_t>::max());
+	}
+	SECTION("out-of-range floating revisions fail before an integer cast") {
+		for (auto revision : {"1e30", "-1e30", "9223372036854775808.0"}) {
+			INFO(revision);
+			auto result = decode_overrides(std::string(R"({"schema_version":1,"revision":)") + revision + "}", "sig", verifier);
+			REQUIRE_FALSE(result);
+			CHECK(result.error() == OverridesError::BadFormat);
+		}
+	}
+}
+
+TEST_CASE("decode_overrides keeps validation order") {
+	StubVerifier rejected(false);
+	auto unverified = decode_overrides("not JSON", "sig", rejected);
+	REQUIRE_FALSE(unverified);
+	CHECK(unverified.error() == OverridesError::BadSignature);
+
+	StubVerifier verified(true);
+	const std::pair<std::string_view, OverridesError> cases[] = {
+	    {R"({"schema_version":null})", OverridesError::BadFormat},
+	    {R"({"schema_version":2})", OverridesError::UnsupportedVersion},
+	    {R"({"schema_version":1,"revision":"8"})", OverridesError::BadFormat},
+	    {R"({"schema_version":1,"revision":7,"parsers":{"Example":{"profiles":null}}})", OverridesError::StaleRevision},
+	};
+	for (auto [payload, error] : cases) {
+		INFO(payload);
+		auto result = decode_overrides(payload, "sig", verified, 7);
+		REQUIRE_FALSE(result);
+		CHECK(result.error() == error);
+	}
+}
+
+TEST_CASE("decode_overrides filters optional settings independently of the JSON build policy") {
+	StubVerifier verifier(true);
+	auto result = decode_overrides(R"({
+        "schema_version":1, "revision":1,
+        "parsers":{
+            "Ignored":null,
+            "Empty":{"domains":42,"patterns":[]},
+            "Example":{"domains":["example.com",null,42,""],
+                       "patterns":{"title":"h1","skip":false,"empty":""}}
+        },
+        "extractors":{
+            "Ignored":[],
+            "Example":{"domains":[false,"cdn.example"],
+                       "mirrors":[null,"https://cdn.example"],
+                       "patterns":{"path":"video","skip":null}}
+        },
+        "selectors":{"title":"h1","skip":{},"empty":""}
+    })", "sig", verifier);
+	REQUIRE(result);
+	CHECK(result->domains.size() == 1);
+	CHECK(result->domains.at("Example") == std::vector<std::string>{"example.com", ""});
+	CHECK(result->patterns.size() == 1);
+	CHECK(result->patterns.at("Example").size() == 2);
+	CHECK(result->patterns.at("Example").at("title") == "h1");
+	CHECK(result->patterns.at("Example").at("empty").empty());
+	CHECK(result->extractor_domains.size() == 1);
+	CHECK(result->extractor_domains.at("Example") == std::vector<std::string>{"cdn.example"});
+	CHECK(result->extractor_mirrors.at("Example") == std::vector<std::string>{"https://cdn.example"});
+	CHECK(result->extractor_patterns.at("Example").size() == 1);
+	CHECK(result->extractor_patterns.at("Example").at("path") == "video");
+	CHECK(result->selectors.size() == 2);
+	CHECK(result->selectors.at("title") == "h1");
+	CHECK(result->selectors.at("empty").empty());
+
+	for (auto section : {"null", "[]", "42", R"("invalid")"}) {
+		INFO(section);
+		const auto payload = std::string(R"({"schema_version":1,"revision":1,"parsers":)") + section
+		    + R"(,"extractors":)" + section + R"(,"selectors":)" + section + "}";
+		auto ignored = decode_overrides(payload, "sig", verifier);
+		REQUIRE(ignored);
+		CHECK(ignored->domains.empty());
+		CHECK(ignored->profiles.empty());
+		CHECK(ignored->extractor_domains.empty());
+		CHECK(ignored->selectors.empty());
+	}
 }

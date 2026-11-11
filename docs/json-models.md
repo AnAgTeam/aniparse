@@ -2,13 +2,16 @@
 
 Keep a source's wire models beside its parser. Describe only the fields it uses
 with Boost.Describe and convert the response with `json::decode`.
-Unknown members are ignored. Models own their strings and containers, so the
-JSON document can be released after conversion. Shared domain models need no
-JSON dependency.
+At a request boundary, use `decode_response` to map conversion failures to
+`RequestError`. Unknown members are ignored. Prefer owning strings and containers
+in response models so the JSON document can be released after conversion. Shared
+domain models need no JSON dependency.
 
 ```cpp
 #include <aniparse/json/Decode.hpp>
 #include <boost/describe.hpp>
+#include <optional>
+#include <string>
 
 namespace source {
 struct Author {
@@ -30,6 +33,46 @@ if (!book) {
     // Map book.error().message() to UnexpectedResponse at the response boundary.
 }
 ```
+
+## From an HTTP response to a model
+
+`request_json` fetches the response, checks its HTTP status and parses JSON text.
+`decode_response` then converts the DOM into the source's model. Keep these steps
+at the response boundary; mapping functions consume the decoded model:
+
+```cpp
+#include <aniparse/runtime/DecodeResponse.hpp>
+#include <aniparse/runtime/RequestContext.hpp>
+
+aniparse::RequestTask<source::Book> load_book(
+    aniparse::RequestContext context, std::string url) {
+    auto document = co_await context.request_json(
+        aniparse::GetRequest{.url = std::move(url)});
+    if (!document) {
+        co_return aniparse::unexpected(std::move(document.error()));
+    }
+    co_return aniparse::decode_response<source::Book>(
+        *document, "Invalid book response");
+}
+```
+
+The conversion helper returns `Result<T>`. On failure it sets
+`RequestErrorCode::UnexpectedResponse`, prefixes the conversion message with the
+supplied description, and attaches reserialized JSON as the error body. HTTP and
+JSON syntax failures come from `request_json`, which retains the raw response body.
+Interpret source-specific error envelopes, such as GraphQL `errors`, before
+decoding their success payload. The helper cannot infer those protocols.
+
+Diagnostics enrich the returned error; they do not write to `Logger` or collect
+an HTTP request/response history. A test session or application that needs a
+complete request trace must record that context separately.
+
+Use `json::decode<T>` directly for conversion without request-error mapping,
+including pure fixture tests. Both entry points use the same default build policy.
+Once conversion succeeds, validate domain constraints and map the result into
+`MangaInfo`, `AnimeInfo` or another shared model.
+
+## Choose required and optional fields
 
 | Field | Missing or null | Invalid present value |
 | --- | --- | --- |
@@ -97,24 +140,41 @@ conversion uses ordinary Boost without instantiating the diagnostic traversal.
 With `Diagnostics`, the error type is `json::DecodeError`. Both errors provide
 `message()`, so parser error mapping can use the same code in either mode.
 
-Calls without an explicit context use `json::DefaultContext`. The CMake option
-`ANIPARSE_JSON_CHECKS` is OFF by default, selecting ordinary tolerant conversion.
-Configure a separate parser-test build with `-DANIPARSE_JSON_CHECKS=ON` to select
-`Strict + Diagnostics` for these calls. The option is independent of Debug/Release
-and `ANIPARSE_BUILD_TESTS`; tests can run against either production or checked
-behavior. The core target publishes the definition to its CMake consumers, so
-parser libraries and test executables are compiled with the same policy. Installed
-CMake targets also retain their build's setting.
+Calls without an explicit context use `json::DefaultContext`. Two independent
+CMake options select its policy:
 
-Defining the macro only on a test executable cannot change a precompiled parser.
-Rebuild the core, parser libraries and consumers with the selected CMake option;
-do not override the definition separately on individual targets. This policy only
+| Option | Default | Effect |
+| --- | --- | --- |
+| `ANIPARSE_JSON_DIAGNOSTICS` | `ON` | Include the failing path and type details in conversion errors |
+| `ANIPARSE_JSON_STRICT` | `OFF` for library builds; `ON` for fresh test builds | Reject malformed `Tolerant` values |
+
+Production builds therefore diagnose required failures while retaining tolerance
+for optional metadata. Core, parser and extension test builds default to
+`Strict + Diagnostics`. Both options are independent of Debug/Release. Explicit
+cache settings take precedence: configure tests with `-DANIPARSE_JSON_STRICT=OFF`
+to check production tolerance, or turn diagnostics off independently to check the
+plain Boost error channel. Turning both off selects ordinary tolerant conversion
+without instantiating diagnostic traversal.
+
+Test defaults are selected before configuring the core. In a composition build,
+set the options at the top level before adding the core or any parser library.
+CMake retains cached choices when test options change; set the desired policy
+explicitly or use a fresh build directory. The core target publishes both
+definitions to its CMake consumers, so parser libraries and test executables use
+the same policy. Installed CMake targets retain their build's settings. Consumers
+outside CMake must use the definitions of their prebuilt library; without either
+definition, the headers select the production defaults.
+
+Defining macros only on a test executable cannot change a precompiled parser.
+Rebuild the core, parser libraries and consumers with the selected CMake options;
+do not override definitions separately on individual targets. This policy only
 affects calls through `json::decode`, including parser response helpers that use
-`DefaultContext`. Direct Boost conversion, manual field access and `json::View`
-keep their existing behavior.
+`DefaultContext`. Direct Boost conversion and manual field access keep their
+existing behavior.
 
-An explicit context replaces the default. Use `nullptr` to test production
-tolerance in a checked build. Compose `json::DefaultContext{}` into a context
+An explicit context replaces the default. Use `json::Diagnostics{}` for production
+behavior, or `nullptr` for tolerant conversion without diagnostics, in a checked
+build. Compose `json::DefaultContext{}` into a context
 tuple alongside a custom converter's settings to preserve the build policy.
 
 ## Choose the unit of loss
@@ -140,6 +200,53 @@ identities, pagination and content used for reading/playback should not silently
 disappear. An empty required array is valid; a missing or malformed one is not.
 Perform source-specific validation, such as supported media kinds and positive
 IDs, after structural conversion.
+
+With C++23 library support, materialize a range explicitly when it must outlive
+the model: `names | std::ranges::to<std::vector<std::string>>()`. In C++20, copy
+its elements into an owning container. A lazy range does not extend model lifetime.
+
+## Custom representations
+
+Use standard vectors, maps, arrays and tuples for ordinary JSON structures. Add
+a small `tag_invoke` converter when a source uses a different scalar encoding or
+when a value needs a custom representation. Put it in the destination type's
+namespace so Boost finds it through argument-dependent lookup.
+
+For example, an author list can be converted directly to owned names. The
+four-argument overload receives both the selected context and the full context;
+forward the latter when converting nested models:
+
+```cpp
+#include <vector>
+
+namespace source {
+struct AuthorNames {
+    std::vector<std::string> values;
+};
+
+template<class Context, class FullContext>
+boost::system::result<AuthorNames> tag_invoke(
+    boost::json::try_value_to_tag<AuthorNames>, const boost::json::value& input,
+    const Context&, const FullContext& context) {
+    auto authors = boost::json::try_value_to<std::vector<Author>>(input, context);
+    if (!authors) {
+        return {boost::system::in_place_error, authors.error()};
+    }
+    AuthorNames names;
+    names.values.reserve(authors->size());
+    for (auto& author : *authors) {
+        names.values.push_back(std::move(author.name));
+    }
+    return names;
+}
+}
+```
+
+Forwarding preserves `Strict`, diagnostics and any source-specific settings.
+Starting a new `json::decode` inside the converter would start a separate
+diagnostic traversal; converting without the full context would lose the caller's
+policy. Return conversion errors instead of default values so a surrounding
+`Tolerant<AuthorNames>` can decide whether to suppress the failure.
 
 ## Conversion diagnostics
 
@@ -224,9 +331,16 @@ cases fail the benchmark if diagnostics add C++ allocations. The counter covers
 inside dependencies. Cases include a homogeneous fixed array, nested response
 pages, tuples, ignored tolerant failures, variant retries, and fatal errors.
 
-## Existing node views
+## Dynamic JSON
 
-`json::View` is **potentially deprecated**, pending evaluation of response models
-in real parsers. It remains supported without compiler deprecation warnings.
-Its ownership, selectors and range behavior are unchanged. Use model conversion
-for the new experiment; ad hoc field access remains available.
+Use the Boost.JSON DOM directly when a dynamic structure needs a custom traversal,
+such as rendering rich text without building an intermediate tree. Check fields
+with `if_contains`, inspect types with `if_object`, `if_array` or `if_string`, and
+iterate Boost containers with ordinary loops or standard ranges. DOM pointers and
+references borrow the document; keep it alive throughout the traversal.
+
+JavaScript literal extraction through `html::parse_json_var` or
+`html::parse_json_call_argument` is a separate step; decode the resulting DOM
+with the same model API. Outgoing JSON may still be built with Boost objects and
+arrays. A separate request model with `boost::json::value_from` is useful when
+its shape is reused; response models do not prescribe request serialization.

@@ -4,9 +4,10 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #include "aniparse/source/overrides/SourceOverrides.hpp"
-#include "aniparse/json/Json.hpp"
 
 #include <boost/json.hpp>
+#include <cmath>
+#include <limits>
 
 namespace aniparse {
 
@@ -35,7 +36,9 @@ expected<SourceOverrides, OverridesError> decode_overrides(
 	if (!version || !version->is_number()) {
 		return unexpected(OverridesError::BadFormat);
 	}
-	if (json::integer(*root, "schema_version") != overrides_schema_version) {
+	// Preserve the signed payload's existing numeric coercion: floating-point
+	// counters are truncated, and integer revisions retain all 64 bits.
+	if (std::trunc(version->to_number<double>()) != overrides_schema_version) {
 		return unexpected(OverridesError::UnsupportedVersion);
 	}
 
@@ -45,7 +48,19 @@ expected<SourceOverrides, OverridesError> decode_overrides(
 	}
 
 	SourceOverrides data;
-	data.revision = static_cast<uint64_t>(json::integer(*root, "revision"));
+	if (revision->is_int64()) {
+		data.revision = static_cast<uint64_t>(revision->as_int64());
+	} else if (revision->is_uint64()) {
+		data.revision = revision->as_uint64();
+	} else {
+		const double number = revision->as_double();
+		constexpr double signed_min = std::numeric_limits<std::int64_t>::min();
+		constexpr double signed_limit = -signed_min;
+		if (number < signed_min || number >= signed_limit) {
+			return unexpected(OverridesError::BadFormat);
+		}
+		data.revision = static_cast<uint64_t>(static_cast<std::int64_t>(number));
+	}
 	if (data.revision <= min_revision) {
 		return unexpected(OverridesError::StaleRevision);
 	}
@@ -54,8 +69,8 @@ expected<SourceOverrides, OverridesError> decode_overrides(
 	// any non-string element.
 	auto read_urls = [](const boost::json::object& fields, const char* key) {
 		std::vector<std::string> out;
-		if (const boost::json::array* list = json::array_field(fields, key)) {
-			for (const boost::json::value& item : *list) {
+		if (const auto* value = fields.if_contains(key); value && value->is_array()) {
+			for (const boost::json::value& item : value->as_array()) {
 				if (const boost::json::string* url = item.if_string()) {
 					out.emplace_back(url->c_str(), url->size());
 				}
@@ -89,9 +104,9 @@ expected<SourceOverrides, OverridesError> decode_overrides(
 					mirrors->emplace(id, std::move(entry_mirrors));
 				}
 			}
-			if (const boost::json::object* entry_patterns = json::object_field(*fields, "patterns")) {
+			if (const auto* value = fields->if_contains("patterns"); value && value->is_object()) {
 				std::map<std::string, std::string, std::less<>> owner_patterns;
-				for (const boost::json::key_value_pair& pattern : *entry_patterns) {
+				for (const boost::json::key_value_pair& pattern : value->as_object()) {
 					if (const boost::json::string* text = pattern.value().if_string()) {
 						owner_patterns.emplace(std::string(pattern.key()),
 						                       std::string(text->c_str(), text->size()));
@@ -104,10 +119,11 @@ expected<SourceOverrides, OverridesError> decode_overrides(
 		}
 	};
 
-	if (const boost::json::object* parsers = json::object_field(*root, "parsers")) {
-		read_section(*parsers, data.domains, nullptr, data.patterns);
+	if (const auto* value = root->if_contains("parsers"); value && value->is_object()) {
+		const auto& parsers = value->as_object();
+		read_section(parsers, data.domains, nullptr, data.patterns);
 		// Parser request origins are declared exclusively inside profiles.
-		for (const auto& owner : *parsers) {
+		for (const auto& owner : parsers) {
 			const auto* fields = owner.value().if_object();
 			if (!fields) {
 				continue;
@@ -148,14 +164,14 @@ expected<SourceOverrides, OverridesError> decode_overrides(
 
 	}
 
-	if (const boost::json::object* extractors = json::object_field(*root, "extractors")) {
-		read_section(*extractors, data.extractor_domains, &data.extractor_mirrors,
+	if (const auto* value = root->if_contains("extractors"); value && value->is_object()) {
+		read_section(value->as_object(), data.extractor_domains, &data.extractor_mirrors,
 		             data.extractor_patterns);
 	}
 
 	// Selectors are a flat name -> CSS table, fed straight into a SelectorSource.
-	if (const boost::json::object* selectors = json::object_field(*root, "selectors")) {
-		for (const boost::json::key_value_pair& entry : *selectors) {
+	if (const auto* value = root->if_contains("selectors"); value && value->is_object()) {
+		for (const boost::json::key_value_pair& entry : value->as_object()) {
 			if (const boost::json::string* css = entry.value().if_string()) {
 				data.selectors.emplace(std::string(entry.key()),
 				                       std::string(css->c_str(), css->size()));

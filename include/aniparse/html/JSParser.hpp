@@ -16,8 +16,8 @@
  * markup: locate a JavaScript object/array literal by variable name and hand it
  * back — as a view, or parsed into JSON. The scanner is brace-balancing, not a
  * JS engine; it skips strings, template literals and comments so punctuation
- * inside them cannot end the literal early. The parsing half of the JSON layer;
- * the walking half is aniparse/json/Json.hpp.
+ * inside them cannot end the literal early. Decode the resulting JSON into
+ * models with aniparse/json/Decode.hpp, or traverse the Boost.JSON DOM directly.
  */
 
 namespace aniparse::html {
