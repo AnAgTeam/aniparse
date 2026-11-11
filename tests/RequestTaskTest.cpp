@@ -52,6 +52,10 @@ RequestTask<bool> observe_context() {
 RequestTask<bool> forward_context() {
     co_return (co_await observe_context()).value();
 }
+RequestTask<bool> cancel_branch() {
+    (co_await asyncnet::awaitables::get_stop_source).request_stop();
+    co_return (co_await observe_context()).value();
+}
 }
 
 CORO_TEST_CASE("RequestTask value propagates complete errors through nested tasks", "[request-task]") {
@@ -152,6 +156,20 @@ TEST_CASE("RequestTask keeps cancellation and progress connection", "[request-ta
     CHECK(task.promise().result().value());
     CHECK(task.read_bytes() == 7);
     CHECK(task.total_bytes() == 11);
+}
+
+TEST_CASE("RequestTask cancellation stays within a child branch", "[request-task]") {
+    auto parent = []() -> RequestTask<bool> {
+        auto [branch, sibling] = co_await gather(cancel_branch(), observe_context());
+        CHECK(branch.value());
+        CHECK_FALSE(sibling.value());
+        co_return (co_await asyncnet::awaitables::get_stop_token).stop_requested();
+    };
+    auto task = parent();
+    task.start();
+    REQUIRE(task.done());
+    CHECK_FALSE(task.promise().result().value());
+    CHECK_FALSE(task.get_stop_source().stop_requested());
 }
 
 CORO_TEST_CASE("RequestTask cooperates with gather and generic network tasks", "[request-task]") {

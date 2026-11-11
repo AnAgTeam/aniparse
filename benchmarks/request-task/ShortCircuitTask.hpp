@@ -46,6 +46,7 @@ public:
                 bool await_ready() const noexcept { return false; }
                 std::coroutine_handle<> await_suspend(Handle handle) noexcept {
                     auto& promise = handle.promise();
+                    promise.disconnect_stop();
                     promise.state->complete = true;
                     const auto completion = promise.completion_;
                     return completion.notify(completion.context);
