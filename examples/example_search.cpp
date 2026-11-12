@@ -1,3 +1,4 @@
+#include <aniparse/catalog/PaginationRequest.hpp>
 // Typed filter metadata, request values, validation and item-offset pagination.
 #include "ExampleClient.hpp"
 #include "ExampleManga.hpp"
@@ -37,8 +38,8 @@ protected:
         }
         PageResults<CatalogEntry> page;
         page.total_count = matches ? 1 : 0;
-        if (matches && paging.from == 0 && paging.limit != 0)
-            page.append(paging.from, std::make_unique<examples::ExampleManga>());
+        if (matches && offset_from(paging).value() == 0 && paging.limit != 0)
+            page.results.push_back(std::make_unique<examples::ExampleManga>());
         co_return page;
     }
 };
@@ -54,9 +55,8 @@ int main() {
     if (!caps || !validate_query(*caps, query, {}).empty()) return 1;
     auto page = coro::sync_wait(root.search(context, query, {.limit = 1}));
     if (!page || page->results.size() != 1) return 1;
-    std::println("Found {} item; resume at {}", page->results.size(), page->next_offset);
-    auto end = coro::sync_wait(root.search(context, query, {.from = page->next_offset}));
-    if (!end || !end->results.empty()) return 1;
+    std::println("Found {} items", page->results.size());
+    if (page->next) return 1;
     query.filters["genre"] = SelectionValue{.included = {"unknown"}};
     auto invalid = coro::sync_wait(root.search(context, query, {}));
     if (invalid || invalid.error().code != RequestErrorCode::InvalidArguments) return 1;

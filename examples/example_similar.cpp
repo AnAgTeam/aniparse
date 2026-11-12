@@ -1,3 +1,4 @@
+#include <aniparse/catalog/PaginationRequest.hpp>
 // Read source explanations alongside independently owned recommendation getters.
 #include "ExampleClient.hpp"
 #include "ExampleManga.hpp"
@@ -12,14 +13,14 @@ int main() {
     auto context = profile->make_session(examples::make_services()).snapshot();
     examples::ExampleManga source;
     constexpr std::size_t page_size = 1; // Small windows demonstrate continuation.
-    pageoff from = 0;
+    std::optional<ListingPosition> from;
     for (;;) {
         // Keep the receiver alive until the task completes.
         auto page = coro::sync_wait(source.load_similar(context, {.from = from, .limit = page_size}));
         if (!page) return 1;
-        if (page->results.empty()) break;
+
         for (auto& entry : page->results) {
-            auto& recommendation = entry.item;
+            auto& recommendation = entry;
             auto info = coro::sync_wait(recommendation.getter->load_info(context));
             if (!info) return 1;
             std::println("{}: {}", info->common.title,
@@ -28,6 +29,7 @@ int main() {
             auto saved = coro::sync_wait(recommendation.getter->serialize());
             if (!saved) return 1;
         }
-        from = page->next_offset;
+        if (!page->next) break;
+        from = page->next;
     }
 }

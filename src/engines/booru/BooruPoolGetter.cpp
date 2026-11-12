@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/catalog/PaginationRequest.hpp"
 #include "aniparse/engines/booru/BooruPoolGetter.hpp"
 #include "aniparse/engines/booru/BooruEngine.hpp"
 #include "aniparse/engines/booru/BooruSite.hpp"
@@ -52,11 +53,10 @@ RequestTask<PageResults<ImageItem>> BooruPoolGetter::items(
 		co_return unexpected(std::move(posts.error()));
 	for (std::size_t index = 0; index < posts->size(); ++index) {
 		if (auto& item = (*posts)[index].item) {
-			results.results.push_back(PageItem<ImageItem>{
-			    .item = std::move(*item), .offset = filters.from + static_cast<pageoff>(index)});
+			results.results.push_back(std::move(*item));
 		}
 	}
-	results.next_offset = filters.from + static_cast<pageoff>(posts->size());
+	if (!posts->empty()) results.next = following_page(engine.listing_position(filters));
 	co_return results;
 }
 

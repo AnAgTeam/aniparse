@@ -5,89 +5,63 @@
  */
 #pragma once
 #include <cstddef>
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
-
-/**
- * @file
- * Paging and sort ordering, in ITEM offsets rather than page numbers: the caller
- * asks for a window of items, and OffsetPaging does the arithmetic that maps it
- * onto whatever the endpoint actually speaks — an offset API, or a page-number
- * API where the head of the first page has to be dropped. Sources disagree on
- * page size and on whether pages exist at all; the caller should not have to care.
- */
+#include <variant>
 
 namespace aniparse {
-/**
- * @brief Unit of every offset in this header: a 0-based position of an item in a
- *        listing, counted over the whole listing rather than within one page.
- * Signed, so offset arithmetic (from + size, next - from) cannot silently wrap.
- */
+/// Signed local element count used by parser implementations.
 using pageoff = std::ptrdiff_t;
-/// GetFilters::limit sentinel: no explicit limit, return as many items as the
-/// endpoint is willing to give. @see clamp_limit
+/// No preference for the response batch size.
 inline constexpr size_t page_no_limit = static_cast<size_t>(-1);
 
-/**
- * @brief One item of a page, tagged with where it sits in the whole listing.
- * The offset is what makes a page resumable and mergeable: it identifies the item
- * independently of which request happened to return it, so a consumer can restart
- * a listing mid-way (GetFilters::from) or splice pages together without counting.
- * @tparam T The listed item type (an info struct, or a getter for the item).
- */
-template <typename T>
-struct PageItem {
-	/// The listed item itself.
-	T item;
-	/// Absolute 0-based offset of @ref item in the listing (not within the page).
-	pageoff offset;
+/// A directly addressable zero-based element offset.
+struct OffsetPosition {
+    std::size_t offset = 0;
+    friend bool operator==(const OffsetPosition&, const OffsetPosition&) = default;
 };
 
 /**
- * @brief One page of a listing: the items, where to resume, and how large the
- *        listing is.
- * Returned by every listing endpoint (search, latest, items, comments, ...) for
- * the window the caller asked for in GetFilters.
+ * @brief A directly addressable one-based source page.
  *
- * There is no separate "has more" flag: an empty @ref results means the window
- * lies past the end of the listing, i.e. the listing is exhausted. To walk a
- * listing, feed @ref next_offset back as GetFilters::from and stop on the first
- * empty page.
- * @tparam T         The listed item type.
- * @tparam Container The storage of the page's items; a vector of PageItem by
- *                   default, so an endpoint that already holds a different
- *                   container can return it as is.
+ * page_size is part of the address, not the number of returned rows. When set,
+ * the source must use that exact supported size, ignoring a new limit hint.
+ * When absent, source-owned page boundaries ignore limit. A short response
+ * does not establish the page size. Clients may construct page addresses.
  */
-template <typename T, typename Container = std::vector<PageItem<T>>>
-struct PageResults {
-	/// The items of this page, in listing order, each carrying its absolute offset.
-	Container results;
-	/// Offset to pass as GetFilters::from to continue after this page — normally
-	/// just past the last item returned (@ref append maintains it).
-	pageoff next_offset = pageoff(0);
-	/// How many items the whole listing holds, when the source reports a total.
-	/// Sources that never report one leave parsers with nothing better than the
-	/// count seen so far, so treat this as a hint (and a lower bound), not as an
-	/// authoritative end-of-listing test — @ref results being empty is that test.
-	size_t total_count  = 0;
+struct PagePosition {
+    std::size_t number = 1;
+    std::optional<std::size_t> page_size;
+    friend bool operator==(const PagePosition&, const PagePosition&) = default;
+};
 
-	/**
-	 * @brief Append @p item numbered at its absolute offset and advance next_offset.
-	 * Centralizes the `from + size()` bookkeeping every page builder repeats: the
-	 * first item lands at @p from, each subsequent one one past the last, and
-	 * next_offset is left pointing just beyond the page.
-	 * @param from  Absolute item offset of the first item on this page (GetFilters::from).
-	 * @param item  The item to append.
-	 */
-	void append(pageoff from, T item) {
-		const pageoff offset = from + static_cast<pageoff>(results.size());
-		results.push_back(PageItem<T>{ .item = std::move(item), .offset = offset });
-		next_offset = from + static_cast<pageoff>(results.size());
-	}
+/// Source-owned durable token; clients pass it back unchanged.
+struct CursorPosition {
+    std::string token;
+    friend bool operator==(const CursorPosition&, const CursorPosition&) = default;
+};
+
+/// A source-native address, valid only for the same operation, query and profile.
+using ListingPosition = std::variant<OffsetPosition, PagePosition, CursorPosition>;
+
+/**
+ * @brief An untruncated source batch with an explicit continuation.
+ *
+ * All fetched rows are returned. Consumers buffer unused rows instead of
+ * refetching them. Missing next means exhausted; an empty batch with next may
+ * be continued. The optional total is an exact source-reported count, not a
+ * count inferred from the returned rows. Persist rows and next together.
+ */
+template <typename T, typename Container = std::vector<T>>
+struct PageResults {
+    Container results;
+    std::optional<ListingPosition> next;
+    std::optional<std::size_t> total_count;
 };
 
 /**
@@ -124,70 +98,17 @@ struct SortDescriptor {
 using SupportedSorts = std::map<std::string, SortDescriptor, std::less<>>;
 
 /**
- * @brief How a caller asks a listing endpoint for one window of items: which
- *        items (an offset and a count) and in which order.
- * Every listing endpoint takes it — search, latest, chapters/episodes, comments —
- * so paging and ordering look the same across domains and sources. The window is
- * stated in items, never in pages: OffsetPaging translates it to whatever the
- * endpoint underneath actually speaks.
+ * @brief Source-native pagination and ordering.
  *
- * A requested order the endpoint does not offer is not silently dropped: a getter
- * checks the sort against its declared SupportedSorts (validate_sort, or
- * validate_query together with the search filters) and fails the call with
- * RequestErrorCode::InvalidArguments, so a caller never mistakes an unhonoured
- * order for the source's answer. The same holds for the search filters, which
- * travel next to GetFilters in a SearchRequestQuery rather than inside it.
- * @see PageResults, OffsetPaging, SupportedSorts
+ * Missing from starts a new traversal. limit is a positive batch-size hint,
+ * never permission to truncate a fetched response. A page address owns its
+ * size independently of limit. Changing the query, sort or profile starts a
+ * new traversal; saved cursors may expire and cannot be silently restarted.
  */
 struct GetFilters {
-	/// 0-based ITEM offset to start from (not a page index). A page-based source
-	/// maps it to page = from / page_size + 1 and skips from % page_size within
-	/// that page; each returned PageItem carries its absolute offset.
-	pageoff from = 0;
-	/// Maximum number of items to return; page_no_limit for as many as available.
-	size_t limit = page_no_limit;
-	/// No value = the source's default order
-	std::optional<SortOrder> sort;
-};
-
-/**
- * @brief Item-offset paging arithmetic shared by page-number and offset APIs.
- *
- * Maps a GetFilters item window onto whatever an endpoint speaks:
- *  - offset APIs send @ref from and @ref want directly (skip stays 0);
- *  - page-number APIs send @ref page and drop @ref skip items from the page head.
- * @ref stride is the API's page size — equal to @ref want when the API lets the
- * caller choose it, or a fixed constant when it does not (e.g. a hardcoded perPage).
- */
-struct OffsetPaging {
-	/// Absolute 0-based item offset to start from (GetFilters::from).
-	pageoff from = 0;
-	/// Number of items the caller wants back (already clamped).
-	pageoff want = 0;
-	/// The API's page size in items.
-	pageoff stride = 0;
-
-	/**
-	 * @brief The page number containing @ref from.
-	 * @param base Index of the API's first page: 1 for the usual 1-based page
-	 *             parameter, 0 for a 0-based one.
-	 * @return The @p base-indexed page holding item @ref from, or @p base itself
-	 *         when @ref stride is 0 (no page size known, nothing to divide by).
-	 */
-	[[nodiscard]] pageoff page(pageoff base = 1) const noexcept {
-		return stride > 0 ? from / stride + base : base;
-	}
-	/**
-	 * @brief Items to drop from the head of @ref page to land exactly on @ref from.
-	 * Nonzero whenever the requested window does not start on a page boundary,
-	 * which is the price of letting the caller page in items while the endpoint
-	 * pages in pages.
-	 * @return The number of leading items of the page to discard, or 0 when
-	 *         @ref stride is 0.
-	 */
-	[[nodiscard]] pageoff skip() const noexcept {
-		return stride > 0 ? from % stride : 0;
-	}
+    std::optional<ListingPosition> from;
+    size_t limit = page_no_limit;
+    std::optional<SortOrder> sort;
 };
 
 /**
@@ -203,10 +124,10 @@ struct OffsetPaging {
  */
 [[nodiscard]] inline pageoff clamp_limit(const GetFilters& filters, pageoff cap,
                                          pageoff fallback) noexcept {
-	const pageoff want = filters.limit == page_no_limit
-	                         ? fallback
-	                         : static_cast<pageoff>(filters.limit);
-	return want < cap ? want : cap;
+    const auto safe_cap = static_cast<std::size_t>(std::max<pageoff>(0, cap));
+    const auto wanted = filters.limit == page_no_limit
+        ? static_cast<std::size_t>(std::max<pageoff>(0, fallback)) : filters.limit;
+    return static_cast<pageoff>(std::min(wanted, safe_cap));
 }
 } // namespace aniparse
 

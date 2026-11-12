@@ -23,7 +23,7 @@ struct CatalogLatestCapabilities {
  * Select the catalog once through Parser::make_catalog_getter. Search, latest, filter
  * discovery, suggestions and opening then use that same catalog. The catalog's
  * kinds and capabilities are metadata; they do not gate calls or filter results.
- * Successful operations return nonempty cards with native pagination unchanged.
+ * Successful operations return complete source batches with native continuation.
  */
 class CatalogRootGetter {
 public:
@@ -69,7 +69,7 @@ public:
 	 * @param context Request context.
 	 * @param query Text and structured filters.
 	 * @param filters Pagination and ordering.
-	 * @return Nonempty cards with native offsets, or an error.
+	 * @return Complete source batches with explicit continuation, or an error.
 	 * @note Keep this object alive until the returned task completes or is destroyed;
 	 *       the task does not retain its receiver.
 	 */
@@ -79,7 +79,7 @@ public:
 	 * @brief Fetch one recent-items page in the selected catalog.
 	 * @param context Request context.
 	 * @param filters Pagination and ordering.
-	 * @return Nonempty cards with native offsets, or an error.
+	 * @return Complete source batches with explicit continuation, or an error.
 	 * @note Keep this object alive until the returned task completes or is destroyed;
 	 *       the task does not retain its receiver.
 	 */

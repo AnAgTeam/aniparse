@@ -1,3 +1,4 @@
+#include <aniparse/catalog/PaginationRequest.hpp>
 // A mixed catalog can return manga-only, anime-only and source-grouped cards.
 #include "ExampleClient.hpp"
 #include "ExampleManga.hpp"
@@ -35,7 +36,7 @@ protected:
         constexpr std::array cards{FixtureCard::Manga, FixtureCard::Anime, FixtureCard::Grouped};
         PageResults<CatalogEntry> page;
         page.total_count = cards.size();
-        for (auto offset = paging.from; offset >= 0 && offset < static_cast<pageoff>(cards.size())
+        for (auto offset = offset_from(paging).value(); offset >= 0 && offset < static_cast<pageoff>(cards.size())
              && page.results.size() < paging.limit; ++offset) {
             CatalogEntry entry;
             switch (cards[static_cast<size_t>(offset)]) {
@@ -48,7 +49,7 @@ protected:
                 entry.preferred_preview = MediaKind::Anime;
                 break;
             }
-            page.append(paging.from, std::move(entry));
+            page.results.push_back(std::move(entry));
         }
         co_return page;
     }
@@ -86,11 +87,11 @@ int main() {
     auto page = coro::sync_wait(root->latest(session, {}));
     if (!page || page->results.size() != 3) return 1;
     for (auto& row : page->results) {
-        auto preview = row.item.preview_info();
+        auto preview = row.preview_info();
         if (!preview) return 1;
-        std::println("{}: manga={}, anime={}", preview->title, bool(row.item.manga), bool(row.item.anime));
+        std::println("{}: manga={}, anime={}", preview->title, bool(row.manga), bool(row.anime));
     }
-    auto& grouped = page->results.back().item;
+    auto& grouped = page->results.back();
     if (!grouped.manga || !grouped.anime) return 1;
     if (grouped.preview_info(MediaKind::Manga)->title != "Example first") return 1;
     auto saved = coro::sync_wait(grouped.anime->serialize());

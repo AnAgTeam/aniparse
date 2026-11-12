@@ -1,3 +1,4 @@
+#include <aniparse/catalog/PaginationRequest.hpp>
 /*
  * Copyright (C) 2026 Toilettrauma
  */
@@ -107,10 +108,11 @@ struct MixedRoot : CatalogRootGetter {
         PageResults<CatalogEntry> page;
         page.total_count = selected.size();
         const auto limit = clamp_limit(filters, static_cast<pageoff>(selected.size()), static_cast<pageoff>(selected.size()));
-        for (pageoff i = filters.from; i < static_cast<pageoff>(selected.size()) && i < filters.from + limit; ++i) {
-            page.append(filters.from, std::move(selected[static_cast<size_t>(i)]));
+        for (pageoff i = offset_from(filters).value(); i < static_cast<pageoff>(selected.size()) && i < offset_from(filters).value() + limit; ++i) {
+            page.results.push_back(std::move(selected[static_cast<size_t>(i)]));
         }
-        if (invalid_result) page.append(filters.from, CatalogEntry{});
+        finish_offset(page, offset_from(filters).value(), page.results.size(), static_cast<std::size_t>(offset_from(filters).value()) + page.results.size() < selected.size());
+        if (invalid_result) page.results.push_back(CatalogEntry{});
         co_return page;
     }
     RequestTask<PageResults<CatalogEntry>> latest_items(RequestContext ctx, GetFilters filters) const override {
@@ -248,20 +250,20 @@ CORO_TEST_CASE("Mixed search keeps card grouping and native continuation", "[con
     auto first = co_await root->search(context(), {}, {.limit = 2});
     REQUIRE(first);
     REQUIRE(first->results.size() == 2);
-    CHECK(first->results[0].item.manga);
-    CHECK_FALSE(first->results[0].item.anime);
-    CHECK(first->results[1].item.anime);
-    CHECK_FALSE(first->results[1].item.manga);
+    CHECK(first->results[0].manga);
+    CHECK_FALSE(first->results[0].anime);
+    CHECK(first->results[1].anime);
+    CHECK_FALSE(first->results[1].manga);
     CHECK(first->total_count == 3);
-    CHECK(first->next_offset == 2);
-    auto second = co_await root->search(context(), {}, {.from = first->next_offset, .limit = 2});
+    CHECK(first->next.has_value());
+    auto second = co_await root->search(context(), {}, {.from = first->next, .limit = 2});
     REQUIRE(second);
     REQUIRE(second->results.size() == 1);
-    CHECK(second->results[0].offset == 2);
-    CHECK(second->results[0].item.manga);
-    CHECK(second->results[0].item.anime);
-    CHECK(second->next_offset == 3);
-    auto end = co_await root->search(context(), {}, {.from = second->next_offset, .limit = 2});
+
+    CHECK(second->results[0].manga);
+    CHECK(second->results[0].anime);
+    CHECK_FALSE(second->next);
+    auto end = co_await root->search(context(), {}, {.from = OffsetPosition{3}, .limit = 2});
     REQUIRE(end);
     CHECK(end->results.empty());
 }
@@ -274,9 +276,9 @@ CORO_TEST_CASE("All catalog operations use the scope selected at construction", 
         REQUIRE(page);
         REQUIRE(page->results.size() == 2);
         CHECK(page->total_count == 2);
-        CHECK(page->results[0].item.has(id == "reading" ? MediaKind::Manga : MediaKind::Anime));
-        CHECK(page->results[1].item.manga);
-        CHECK(page->results[1].item.anime);
+        CHECK(page->results[0].has(id == "reading" ? MediaKind::Manga : MediaKind::Anime));
+        CHECK(page->results[1].manga);
+        CHECK(page->results[1].anime);
         auto filters = co_await root->load_search_capabilities(context());
         REQUIRE(filters);
         CHECK(filters->supported_filters.contains(id));
@@ -303,7 +305,7 @@ CORO_TEST_CASE("Scope kind and capability summaries never gate implemented opera
     CHECK_FALSE(mixed->info().kinds.has(catalog_kinds::anime));
     auto page = co_await mixed->search(context(), {}, {});
     REQUIRE(page);
-    CHECK(page->results[1].item.anime);
+    CHECK(page->results[1].anime);
     auto root = provider.make_catalog_getter("other-reading");
     CHECK_FALSE(root->info().capabilities.reading);
     auto opened = co_await root->parse_url(context(), *ParsedUrl::parse("https://example.org/manga/1"));

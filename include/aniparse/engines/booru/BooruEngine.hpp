@@ -60,6 +60,13 @@ struct BooruEngine {
 	 */
 	[[nodiscard]] virtual bool supports_pools() const noexcept { return false; }
 
+    /**
+     * @brief Resolve the exact page address used by listing and pool requests.
+     * @param filters Requested source position and initial size hint.
+     * @return Validated page including its effective size.
+     */
+    virtual PagePosition listing_position(const GetFilters& filters) const = 0;
+
 	// --- search / listing -------------------------------------------------------
 
 	/**

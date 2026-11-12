@@ -150,6 +150,7 @@ add_library(aniparse ${aniparse_library_type}
 	"src/video/VideoPlaybackInfo.cpp" "include/aniparse/video/VideoPlaybackInfo.hpp"
 	"include/aniparse/net/Request.hpp"
 	"include/aniparse/catalog/Pagination.hpp"
+	"include/aniparse/catalog/PaginationRequest.hpp"
 	"include/aniparse/utility/Result.hpp"
 	"src/catalog/Search.cpp" "include/aniparse/catalog/Search.hpp"
 	"include/aniparse/catalog/SearchQuery.hpp"

@@ -3,6 +3,7 @@
  *
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
+#include "aniparse/catalog/PaginationRequest.hpp"
 #include "aniparse/engines/booru/BooruImagesGetter.hpp"
 #include "aniparse/engines/booru/BooruContainerGetter.hpp"
 #include "aniparse/engines/booru/BooruEngine.hpp"
@@ -34,9 +35,10 @@ Result<PageResults<std::unique_ptr<ImageContainerGetter>>> build_post_page(
 		return unexpected(std::move(posts.error()));
 	for (auto& post : *posts) {
 		const auto id = post.info.id;
-		results.append(filters.from, std::make_unique<BooruContainerGetter>(
+		results.results.push_back(std::make_unique<BooruContainerGetter>(
 		                                 site, id, std::move(post.info), std::move(post.item)));
 	}
+	if (!posts->empty()) results.next = following_page(engine.listing_position(filters));
 	return results;
 }
 } // namespace

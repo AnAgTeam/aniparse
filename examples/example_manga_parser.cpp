@@ -1,3 +1,4 @@
+#include <aniparse/catalog/PaginationRequest.hpp>
 // Minimal metadata-only manga source. Copy this file and ExampleManga.hpp.
 // Optional operations keep the base class's NotImplemented defaults.
 #include "ExampleClient.hpp"
@@ -16,8 +17,8 @@ protected:
     RequestTask<PageResults<CatalogEntry>> latest_items(RequestContext, GetFilters paging) const override {
         PageResults<CatalogEntry> page;
         page.total_count = 1; // The fixture contains exactly one work.
-        if (paging.from == 0 && paging.limit != 0)
-            page.append(paging.from, std::make_unique<examples::ExampleManga>());
+        if (offset_from(paging).value() == 0 && paging.limit != 0)
+            page.results.push_back(std::make_unique<examples::ExampleManga>());
         co_return page;
     }
     RequestTask<CatalogEntry> restore_entry(SerializedGetterData data, MediaKind kind) const override {
@@ -50,7 +51,7 @@ int main() {
     // root and the returned item stay alive through their member coroutine calls.
     auto page = coro::sync_wait(root->latest(context, {}));
     if (!page || page->results.empty()) return 1;
-    auto& manga = page->results.front().item.manga;
+    auto& manga = page->results.front().manga;
     auto info = coro::sync_wait(manga->load_info(context));
     if (!info) return 1;
     std::println("{}: {}", info->id, info->common.title);
@@ -60,7 +61,6 @@ int main() {
     if (!saved) return 1;
     auto restored = coro::sync_wait(root->from_serialized(*saved, MediaKind::Manga));
     if (!restored || !restored->manga) return 1;
-    auto end = coro::sync_wait(root->latest(context, {.from = page->next_offset}));
-    if (!end || !end->results.empty()) return 1;
+    if (page->next) return 1;
     std::println("Restored getter; next page is empty.");
 }

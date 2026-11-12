@@ -23,7 +23,7 @@ namespace {
 Result<PageResults<CatalogEntry>> checked_page(Result<PageResults<CatalogEntry>> page) {
 	if (page) {
 		for (const auto& row : page->results) {
-			if (row.item.empty()) return make_request_error(RequestErrorCode::UnexpectedResponse, "Catalog card has no content getter");
+			if (row.empty()) return make_request_error(RequestErrorCode::UnexpectedResponse, "Catalog card has no content getter");
 		}
 	}
 	return page;

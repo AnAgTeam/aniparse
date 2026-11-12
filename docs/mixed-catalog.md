@@ -81,7 +81,7 @@ To return a card with both source-grouped formats:
 CatalogEntry entry{std::make_unique<MyMangaGetter>(manga_id)};
 entry.anime = std::make_unique<MyAnimeGetter>(anime_id);
 entry.preferred_preview = MediaKind::Anime;
-page.append(paging.from, std::move(entry));
+page.results.push_back(std::move(entry));
 ```
 
 Group only records the source itself groups. Do not join by matching titles or
