@@ -43,7 +43,8 @@ namespace aniparse {
 template <class T, class Fetch>
 PublicationOperation<T, Fetch>
 ensure_published(std::shared_ptr<const Republishable<T>> cell, Fetch fetch) {
-    std::shared_ptr<detail::PublicationState> state(cell, &cell->state_);
+    auto* publication = &cell->state_;
+    std::shared_ptr<detail::PublicationState> state(std::move(cell), publication);
     return PublicationOperation<T, Fetch>{std::move(state), std::move(fetch)};
 }
 
