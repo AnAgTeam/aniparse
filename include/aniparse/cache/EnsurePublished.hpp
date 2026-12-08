@@ -47,40 +47,23 @@ ensure_published(std::shared_ptr<const Republishable<T>> cell, Fetch fetch) {
         co_return make_request_error(RequestErrorCode::Cancelled, "Cache load cancelled");
     }
 
-    using Flight = typename Republishable<T>::Flight;
-    std::shared_ptr<Flight> flight;
-    bool leader = false;
-    {
-        std::lock_guard lock(cell->flight_mutex_);
-        if (cell->is_fetched()) co_return cell->snapshot();
-        if (!cell->flight_) {
-            cell->flight_ = std::make_shared<Flight>();
-            leader = true;
-        }
-        flight = cell->flight_;
+    detail::PublicationAttempt attempt(cell->state_);
+    if (auto cached = attempt.take_cached()) {
+        co_return std::static_pointer_cast<const T>(std::move(cached));
     }
-
-    if (leader) {
-        typename Republishable<T>::FlightOwner owner{*cell, flight};
+    if (attempt.is_leader()) {
         try {
             auto built = co_await fetch();
-            if (stop.stop_requested()) {
-                flight->outcome = make_request_error(RequestErrorCode::Cancelled, "Cache load cancelled");
-            } else {
-                flight->outcome = std::move(built);
-                if (flight->outcome) cell->publish(*flight->outcome);
-            }
+            attempt.publish(std::move(built), stop.stop_requested());
         } catch (...) {
-            flight->exception = std::current_exception();
+            attempt.fail(std::current_exception());
         }
-        owner.finish();
     } else {
-        co_await typename Flight::Waiter{flight};
+        co_await attempt.waiter();
     }
-    if (stop.stop_requested()) {
-        co_return make_request_error(RequestErrorCode::Cancelled, "Cache load cancelled");
-    }
-    co_return flight->result();
+    auto result = attempt.result(stop.stop_requested());
+    if (!result) co_return unexpected(std::move(result).error());
+    co_return std::static_pointer_cast<const T>(std::move(*result));
 }
 
 /**

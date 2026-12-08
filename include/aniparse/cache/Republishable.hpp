@@ -4,7 +4,6 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/utility/AtomicSharedPtr.hpp"
 #include "aniparse/detail/PublishedFlight.hpp"
 
 #include <memory>
@@ -66,7 +65,7 @@ public:
 	/// makes the type non-copyable, which is intended: the value is shared through
 	/// the cache handle, never copied.
 	Republishable(Republishable&& other) noexcept
-	    : seed_(std::move(other.seed_)), cell_(other.cell_.load()) {}
+	    : seed_(std::move(other.seed_)), state_(other.state_.snapshot.load()) {}
 
 	/// Factory for the no-argument `ResourceCache::get`: an empty seed. Seeded
 	/// values are built through the factory overload of `get` (see the class docs).
@@ -75,46 +74,22 @@ public:
 	/// The published snapshot if one exists, otherwise the construction seed (which
 	/// may itself be null when none was given). Never blocks meaningfully.
 	[[nodiscard]] std::shared_ptr<const T> snapshot() const {
-		std::shared_ptr<const T> current = cell_.load();
+		std::shared_ptr<const T> current = std::static_pointer_cast<const T>(state_.snapshot.load());
 		return current ? current : seed_;
 	}
 
 	/// True once a snapshot has been published; the fetch-once gate for callers.
-	[[nodiscard]] bool is_fetched() const { return cell_.load() != nullptr; }
+	[[nodiscard]] bool is_fetched() const { return state_.snapshot.load() != nullptr; }
 
 	/// Publish a fresh snapshot, visible to later @ref snapshot / @ref is_fetched.
 	/// Const because the cache hands out a const handle; the cell is the one seam
 	/// through which an otherwise-immutable cached value is allowed to change.
-	void publish(std::shared_ptr<const T> value) const { cell_.store(std::move(value)); }
+	void publish(std::shared_ptr<const T> value) const { state_.snapshot.store(std::move(value)); }
 
 private:
     template <class U, class Fetch>
     friend RequestTask<std::shared_ptr<const U>>
     ensure_published(std::shared_ptr<const Republishable<U>> cell, Fetch fetch);
-
-    using Flight = detail::PublishedFlight<T>;
-
-    // The leader owns the fetch in its coroutine frame. Destruction or an
-    // exception must release its slot and wake every surviving waiter.
-    struct FlightOwner {
-        const Republishable& cell;
-        std::shared_ptr<Flight> flight;
-        bool active = true;
-
-        ~FlightOwner() { if (active) finish(); }
-        void finish() noexcept {
-            auto retained = flight;
-            {
-                std::lock_guard lock(cell.flight_mutex_);
-                cell.flight_.reset();
-            }
-            active = false;
-            retained->complete();
-        }
-    };
-
-    mutable std::mutex flight_mutex_;
-    mutable std::shared_ptr<Flight> flight_;
 
 	/// Immutable after construction: served before the first publish. A plain
 	/// member (not a cell) — never written once built, so concurrent reads are safe.
@@ -122,7 +97,7 @@ private:
 
 	/// The published snapshot; null until the first @ref publish. `mutable` so
 	/// @ref publish can store through the const cache handle (logical constness).
-	mutable AtomicSharedPtr<const T> cell_;
+	mutable detail::PublicationState state_;
 };
 
 } // namespace aniparse

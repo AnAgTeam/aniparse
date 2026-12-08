@@ -3,12 +3,14 @@
  */
 #pragma once
 #include "aniparse/utility/Result.hpp"
+#include "aniparse/utility/AtomicSharedPtr.hpp"
 
 #include <coroutine>
 #include <exception>
 #include <list>
 #include <memory>
 #include <mutex>
+#include <utility>
 
 namespace aniparse::detail {
 
@@ -48,21 +50,42 @@ private:
     std::list<Waiter*> waiters_;
 };
 
-// One immutable, typed outcome per fetch attempt. Shared ownership retains the
-// concrete instance even when a waiter holds only its synchronization base.
-template <class T>
-class PublishedFlight : public PublishedFlightBase {
-public:
-    using Outcome = Result<std::shared_ptr<const T>>;
+using PublishedSnapshot = std::shared_ptr<const void>;
 
-    // Prepared before starting I/O, so abandoning the producer needs no allocation.
-    Outcome outcome = make_request_error(RequestErrorCode::Cancelled, "Cache load abandoned");
+struct PublishedFlight : PublishedFlightBase {
+    Result<PublishedSnapshot> outcome = make_request_error(RequestErrorCode::Cancelled, "Cache load abandoned");
     std::exception_ptr exception;
+};
 
-    Outcome result() const {
-        if (exception) std::rethrow_exception(exception);
-        return outcome;
-    }
+// Each cell is reached exclusively through its typed Republishable<T>.
+struct PublicationState {
+    PublicationState() = default;
+    explicit PublicationState(PublishedSnapshot current) : snapshot(std::move(current)) {}
+
+    AtomicSharedPtr<const void> snapshot;
+    std::mutex mutex;
+    std::shared_ptr<PublishedFlight> flight;
+};
+
+class PublicationAttempt {
+public:
+    explicit PublicationAttempt(PublicationState& state);
+    PublicationAttempt(const PublicationAttempt&) = delete;
+    ~PublicationAttempt();
+
+    bool is_leader() const noexcept { return leader_; }
+    PublishedSnapshot take_cached() noexcept { return std::move(cached_); }
+    PublishedFlight::Waiter waiter() const { return PublishedFlight::Waiter{flight_}; }
+    void publish(Result<PublishedSnapshot> result, bool cancelled);
+    void fail(std::exception_ptr exception) noexcept;
+    Result<PublishedSnapshot> result(bool cancelled) const;
+
+private:
+    void finish() noexcept;
+    PublicationState& state_;
+    PublishedSnapshot cached_;
+    std::shared_ptr<PublishedFlight> flight_;
+    bool leader_ = false;
 };
 
 } // namespace aniparse::detail

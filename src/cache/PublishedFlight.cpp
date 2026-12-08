@@ -44,4 +44,49 @@ void PublishedFlightBase::complete() noexcept {
     }
 }
 
+PublicationAttempt::PublicationAttempt(PublicationState& state) : state_(state) {
+    std::lock_guard lock(state_.mutex);
+    cached_ = state_.snapshot.load();
+    if (cached_) return;
+    if (!state_.flight) {
+        state_.flight = std::make_shared<PublishedFlight>();
+        leader_ = true;
+    }
+    flight_ = state_.flight;
+}
+
+PublicationAttempt::~PublicationAttempt() {
+    if (leader_) finish();
+}
+
+void PublicationAttempt::finish() noexcept {
+    {
+        std::lock_guard lock(state_.mutex);
+        state_.flight.reset();
+    }
+    leader_ = false;
+    flight_->complete();
+}
+
+void PublicationAttempt::publish(Result<PublishedSnapshot> result, bool cancelled) {
+    if (cancelled) {
+        flight_->outcome = make_request_error(RequestErrorCode::Cancelled, "Cache load cancelled");
+    } else {
+        flight_->outcome = std::move(result);
+        if (flight_->outcome) state_.snapshot.store(*flight_->outcome);
+    }
+    finish();
+}
+
+void PublicationAttempt::fail(std::exception_ptr exception) noexcept {
+    flight_->exception = std::move(exception);
+    finish();
+}
+
+Result<PublishedSnapshot> PublicationAttempt::result(bool cancelled) const {
+    if (cancelled) return make_request_error(RequestErrorCode::Cancelled, "Cache load cancelled");
+    if (flight_->exception) std::rethrow_exception(flight_->exception);
+    return flight_->outcome;
+}
+
 } // namespace aniparse::detail
