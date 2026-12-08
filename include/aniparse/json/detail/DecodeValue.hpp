@@ -147,11 +147,7 @@ boost::system::result<T> read_object(const boost::json::value& input,
         const auto* value = object->if_contains(member.name);
         if (!value) {
             if constexpr (!boost::json::is_optional_like<Member>::value) {
-                error = boost::json::error::size_mismatch;
-                if (state.enabled) {
-                    PathScope scope(state, std::string_view(member.name));
-                    state.capture(error, expected_type<Member>(), "missing");
-                }
+                error = missing_member_error(state, member.name, expected_type<Member>());
             }
             return;
         }

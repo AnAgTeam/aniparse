@@ -66,6 +66,16 @@ std::string_view detail::actual_type(boost::json::kind kind) noexcept {
     return "value";
 }
 
+boost::system::error_code detail::missing_member_error(DecodeState& state, std::string_view name,
+                                                       std::string_view expected) {
+    const boost::system::error_code error = boost::json::error::size_mismatch;
+    if (state.enabled) {
+        PathScope scope(state, name);
+        state.capture(error, expected, "missing");
+    }
+    return error;
+}
+
 void detail::capture_conversion(DecodeState& state, boost::system::error_code code,
                                std::string_view expected, boost::json::kind actual) {
     // A custom converter may accept a different wire type than its C++ model.

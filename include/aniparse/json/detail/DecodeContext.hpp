@@ -36,6 +36,8 @@ template<class UserContext>
 struct DecodeContextFor : DecodeContext {};
 
 std::string_view actual_type(boost::json::kind kind) noexcept;
+boost::system::error_code missing_member_error(DecodeState& state, std::string_view name,
+                                               std::string_view expected);
 void capture_conversion(DecodeState& state, boost::system::error_code code,
                         std::string_view expected, boost::json::kind actual);
 void capture_size(DecodeState& state, std::size_t expected, std::size_t actual,
