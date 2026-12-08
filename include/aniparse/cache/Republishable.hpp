@@ -11,6 +11,8 @@
 
 namespace aniparse {
 
+template<class T, class Fetch> class PublicationOperation;
+
 /**
  * @brief A cache value that serves an immutable seed until a fetched snapshot is
  *        published, then serves the snapshot — atomically, via @ref AtomicSharedPtr.
@@ -88,7 +90,7 @@ public:
 
 private:
     template <class U, class Fetch>
-    friend RequestTask<std::shared_ptr<const U>>
+    friend PublicationOperation<U, Fetch>
     ensure_published(std::shared_ptr<const Republishable<U>> cell, Fetch fetch);
 
 	/// Immutable after construction: served before the first publish. A plain

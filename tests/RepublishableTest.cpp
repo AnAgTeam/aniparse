@@ -182,9 +182,15 @@ auto gated_fetch(coro::event& gate, int& calls, Result<Snapshot> outcome) {
     };
 }
 
-Result<Snapshot> completed(LoadTask& task) {
+// A manually driven parent owns the awaiter while tests suspend, resume or
+// destroy the operation from outside a coroutine.
+LoadTask drive(auto publication) {
+    co_return co_await std::move(publication);
+}
+
+Result<Snapshot> completed(auto& task) {
     REQUIRE(task.done());
-    return task.promise().result();
+    return task.operator co_await().await_resume();
 }
 }
 
@@ -194,8 +200,8 @@ TEST_CASE("Concurrent cache callers share one successful fetch and snapshot") {
     int calls = 0;
     auto expected = str("shared");
     auto fetch = gated_fetch(gate, calls, expected);
-    auto first = ensure_published(cell, fetch);
-    auto second = ensure_published(cell, fetch);
+    auto first = drive(ensure_published(cell, fetch));
+    auto second = drive(ensure_published(cell, fetch));
     auto third = ensure_published_or_seed(cell, fetch);
     first.resume();
     second.resume();
@@ -217,8 +223,8 @@ TEST_CASE("An unsuccessful flight shares its error and permits a later retry") {
     int calls = 0;
     auto fetch = gated_fetch(gate, calls,
         make_request_error(RequestErrorCode::RateLimited, "try later", 429, "details"));
-    auto first = ensure_published(cell, fetch);
-    auto second = ensure_published(cell, fetch);
+    auto first = drive(ensure_published(cell, fetch));
+    auto second = drive(ensure_published(cell, fetch));
     auto fallback = ensure_published_or_seed(cell, fetch);
     first.resume();
     second.resume();
@@ -234,7 +240,7 @@ TEST_CASE("An unsuccessful flight shares its error and permits a later retry") {
     CHECK(completed(fallback).value() == cell->snapshot());
     CHECK(calls == 1);
     CHECK_FALSE(cell->is_fetched());
-    auto retry = ensure_published(cell, ok_fetch(calls, "recovered"));
+    auto retry = drive(ensure_published(cell, ok_fetch(calls, "recovered")));
     retry.resume();
     CHECK(*completed(retry).value() == "recovered");
     CHECK(calls == 2);
@@ -250,17 +256,17 @@ TEST_CASE("Fetch exceptions wake every waiter and leave the cache retryable") {
         throw std::runtime_error("fetch exception");
         co_return nullptr;
     };
-    auto first = ensure_published(cell, fetch);
-    auto second = ensure_published(cell, fetch);
+    auto first = drive(ensure_published(cell, fetch));
+    auto second = drive(ensure_published(cell, fetch));
     first.resume();
     second.resume();
     gate.set();
     REQUIRE(first.done());
     REQUIRE(second.done());
-    CHECK_THROWS_WITH(first.promise().result(), "fetch exception");
-    CHECK_THROWS_WITH(second.promise().result(), "fetch exception");
+    CHECK_THROWS_WITH(completed(first), "fetch exception");
+    CHECK_THROWS_WITH(completed(second), "fetch exception");
     CHECK(calls == 1);
-    auto retry = ensure_published(cell, ok_fetch(calls, "retry"));
+    auto retry = drive(ensure_published(cell, ok_fetch(calls, "retry")));
     retry.resume();
     CHECK(*completed(retry).value() == "retry");
 }
@@ -270,14 +276,14 @@ TEST_CASE("Destroying a suspended waiter unregisters it without cancelling the f
     coro::event gate;
     int calls = 0;
     auto fetch = gated_fetch(gate, calls, str("survived"));
-    auto first = ensure_published(cell, fetch);
+    auto first = drive(ensure_published(cell, fetch));
     first.resume();
     {
-        auto abandoned = ensure_published(cell, fetch);
+        auto abandoned = drive(ensure_published(cell, fetch));
         abandoned.resume();
         CHECK_FALSE(abandoned.done());
     }
-    auto survivor = ensure_published(cell, fetch);
+    auto survivor = drive(ensure_published(cell, fetch));
     survivor.resume();
     gate.set();
     CHECK(*completed(first).value() == "survived");
@@ -293,8 +299,8 @@ TEST_CASE("Destroying the producer wakes waiters and releases the flight") {
         co_await std::suspend_always{};
         co_return str("unreachable");
     };
-    auto first = std::make_unique<LoadTask>(ensure_published(cell, suspended));
-    auto second = ensure_published(cell, suspended);
+    auto first = std::make_unique<LoadTask>(drive(ensure_published(cell, suspended)));
+    auto second = drive(ensure_published(cell, suspended));
     first->resume();
     second.resume();
     first.reset();
@@ -302,7 +308,7 @@ TEST_CASE("Destroying the producer wakes waiters and releases the flight") {
     REQUIRE_FALSE(result);
     CHECK(result.error().code == RequestErrorCode::Cancelled);
     CHECK_FALSE(cell->is_fetched());
-    auto retry = ensure_published(cell, ok_fetch(calls, "retry"));
+    auto retry = drive(ensure_published(cell, ok_fetch(calls, "retry")));
     retry.resume();
     CHECK(*completed(retry).value() == "retry");
     CHECK(calls == 2);
@@ -313,8 +319,8 @@ TEST_CASE("A cancelled waiter does not cancel the producer or other waiters") {
     coro::event gate;
     int calls = 0;
     auto fetch = gated_fetch(gate, calls, str("loaded"));
-    auto first = ensure_published(cell, fetch);
-    auto second = ensure_published(cell, fetch);
+    auto first = drive(ensure_published(cell, fetch));
+    auto second = drive(ensure_published(cell, fetch));
     first.resume();
     second.resume();
     second.get_stop_source().request_stop();
@@ -332,8 +338,8 @@ TEST_CASE("Producer cancellation is shared without publishing its result") {
     coro::event gate;
     int calls = 0;
     auto fetch = gated_fetch(gate, calls, str("cancelled"));
-    auto first = ensure_published(cell, fetch);
-    auto second = ensure_published(cell, fetch);
+    auto first = drive(ensure_published(cell, fetch));
+    auto second = drive(ensure_published(cell, fetch));
     first.resume();
     second.resume();
     first.get_stop_source().request_stop();
@@ -360,7 +366,7 @@ TEST_CASE("Concurrent threads elect only one cache producer") {
     };
     std::vector<LoadTask> tasks;
     tasks.reserve(callers);
-    for (int i = 0; i < callers; ++i) tasks.push_back(ensure_published(cell, fetch));
+    for (int i = 0; i < callers; ++i) tasks.push_back(drive(ensure_published(cell, fetch)));
     std::vector<std::thread> threads;
     for (auto& task : tasks) {
         threads.emplace_back([&start, task_ptr = &task] {
@@ -381,8 +387,8 @@ TEST_CASE("An in-flight cache entry survives eviction") {
     coro::event gate;
     int calls = 0;
     auto fetch = gated_fetch(gate, calls, str("retained"));
-    auto first = ensure_published(cell, fetch);
-    auto second = ensure_published(cell, fetch);
+    auto first = drive(ensure_published(cell, fetch));
+    auto second = drive(ensure_published(cell, fetch));
     first.resume();
     second.resume();
     cache.clear();
@@ -404,11 +410,11 @@ TEST_CASE("A resumed waiter can destroy another waiter before it is notified") {
         removed.reset();
         co_return result;
     };
-    auto producer = ensure_published(cell, fetch);
+    auto producer = drive(ensure_published(cell, fetch));
     auto first_waiter = destroy_next();
     producer.resume();
     first_waiter.resume();
-    removed.emplace(ensure_published(cell, fetch));
+    removed.emplace(drive(ensure_published(cell, fetch)));
     removed->resume();
     gate.set();
     CHECK_FALSE(removed.has_value());
@@ -422,8 +428,8 @@ TEST_CASE("Completion racing with waiter registration loses no wakeups") {
         coro::event gate;
         int calls = 0;
         auto fetch = gated_fetch(gate, calls, str("ready"));
-        auto producer = ensure_published(cell, fetch);
-        auto waiter = ensure_published(cell, fetch);
+        auto producer = drive(ensure_published(cell, fetch));
+        auto waiter = drive(ensure_published(cell, fetch));
         producer.resume();
         std::barrier start(2);
         std::thread registering([&] {
@@ -436,4 +442,58 @@ TEST_CASE("Completion racing with waiter registration loses no wakeups") {
         CHECK(completed(waiter).value() == completed(producer).value());
         CHECK(calls == 1);
     }
+}
+
+TEST_CASE("A publication connects its typed fetch to the caller's progress and cancellation") {
+    auto cell = std::make_shared<const Republishable<std::string>>();
+    coro::event gate;
+    std::stop_token fetch_stop;
+    auto fetch = [&]() -> LoadTask {
+        fetch_stop = co_await asyncnet::awaitables::get_stop_token;
+        auto& promise = co_await asyncnet::detail::get_promise;
+        promise.set_read_bytes(7);
+        co_await gate;
+        co_return str("late");
+    };
+    auto load = [&]() -> LoadTask { co_return co_await ensure_published(cell, fetch); };
+    auto caller = load();
+    caller.resume();
+    REQUIRE_FALSE(caller.done());
+    CHECK(caller.read_bytes() == 7);
+    caller.request_stop();
+    CHECK(fetch_stop.stop_requested());
+    gate.set();
+    auto result = completed(caller);
+    REQUIRE_FALSE(result);
+    CHECK(result.error().code == RequestErrorCode::Cancelled);
+    CHECK_FALSE(cell->is_fetched());
+}
+
+TEST_CASE("An already cancelled publication skips a warm snapshot") {
+    auto cell = std::make_shared<const Republishable<std::string>>();
+    cell->publish(str("warm"));
+    int calls = 0;
+    auto task = drive(ensure_published(cell, ok_fetch(calls, "unexpected")));
+    task.get_stop_source().request_stop();
+    task.resume();
+    auto result = completed(task);
+    REQUIRE_FALSE(result);
+    CHECK(result.error().code == RequestErrorCode::Cancelled);
+    CHECK(calls == 0);
+}
+
+TEST_CASE("A moved publication retains its move-only fetch across suspension") {
+    auto cell = std::make_shared<const Republishable<std::string>>();
+    coro::event gate;
+    auto publication = ensure_published(cell,
+        [value = std::make_unique<std::string>("retained"), &gate]() -> LoadTask {
+            co_await gate;
+            co_return str(*value);
+        });
+    auto parent = drive(std::move(publication));
+    parent.resume();
+    REQUIRE_FALSE(parent.done());
+    auto moved_parent = std::move(parent);
+    gate.set();
+    CHECK(*completed(moved_parent).value() == "retained");
 }

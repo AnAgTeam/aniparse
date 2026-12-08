@@ -67,6 +67,19 @@ struct PublicationState {
     std::shared_ptr<PublishedFlight> flight;
 };
 
+// Type-erase the awaiter, preserving the original typed fetch coroutine.
+class PublicationFetch {
+public:
+    using Parent = RequestTask<PublishedSnapshot>::coroutine_handle;
+    virtual ~PublicationFetch() = default;
+    virtual bool await_ready() = 0;
+    virtual std::coroutine_handle<> await_suspend(Parent parent) noexcept = 0;
+    virtual Result<PublishedSnapshot> await_resume() = 0;
+};
+
+RequestTask<PublishedSnapshot> run_publication(std::shared_ptr<PublicationState> state,
+                                               PublicationFetch& fetch);
+
 class PublicationAttempt {
 public:
     explicit PublicationAttempt(PublicationState& state);

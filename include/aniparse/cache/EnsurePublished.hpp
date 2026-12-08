@@ -4,6 +4,7 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
+#include "aniparse/cache/PublicationOperation.hpp"
 #include "aniparse/cache/Republishable.hpp"
 #include "aniparse/utility/Result.hpp"
 
@@ -25,7 +26,7 @@ namespace aniparse {
  *               call — a concurrent evict/clear cannot free the cell across the
  *               co_await.
  * @param fetch  Invocable returning `RequestTask<std::shared_ptr<const T>>`;
- *               copied into the coroutine frame and called at most once, only on a
+ *               owned by the task and called at most once, only on a
  *               cold cell. A lambda whose body calls non-const RequestContext
  *               methods (request / request_json / ...) must be declared `mutable`,
  *               since its captured context copy is otherwise const.
@@ -40,30 +41,10 @@ namespace aniparse {
  *       completing thread, without blocking a worker thread while waiting.
  */
 template <class T, class Fetch>
-RequestTask<std::shared_ptr<const T>>
+PublicationOperation<T, Fetch>
 ensure_published(std::shared_ptr<const Republishable<T>> cell, Fetch fetch) {
-    auto stop = co_await asyncnet::awaitables::get_stop_token;
-    if (stop.stop_requested()) {
-        co_return make_request_error(RequestErrorCode::Cancelled, "Cache load cancelled");
-    }
-
-    detail::PublicationAttempt attempt(cell->state_);
-    if (auto cached = attempt.take_cached()) {
-        co_return std::static_pointer_cast<const T>(std::move(cached));
-    }
-    if (attempt.is_leader()) {
-        try {
-            auto built = co_await fetch();
-            attempt.publish(std::move(built), stop.stop_requested());
-        } catch (...) {
-            attempt.fail(std::current_exception());
-        }
-    } else {
-        co_await attempt.waiter();
-    }
-    auto result = attempt.result(stop.stop_requested());
-    if (!result) co_return unexpected(std::move(result).error());
-    co_return std::static_pointer_cast<const T>(std::move(*result));
+    std::shared_ptr<detail::PublicationState> state(cell, &cell->state_);
+    return PublicationOperation<T, Fetch>{std::move(state), std::move(fetch)};
 }
 
 /**

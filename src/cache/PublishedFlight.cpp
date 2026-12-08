@@ -89,4 +89,26 @@ Result<PublishedSnapshot> PublicationAttempt::result(bool cancelled) const {
     return flight_->outcome;
 }
 
+RequestTask<PublishedSnapshot> run_publication(std::shared_ptr<PublicationState> state,
+                                               PublicationFetch& fetch) {
+    auto stop = co_await asyncnet::awaitables::get_stop_token;
+    if (stop.stop_requested()) {
+        co_return make_request_error(RequestErrorCode::Cancelled, "Cache load cancelled");
+    }
+
+    PublicationAttempt attempt(*state);
+    if (auto cached = attempt.take_cached()) co_return cached;
+    if (attempt.is_leader()) {
+        try {
+            auto built = co_await fetch;
+            attempt.publish(std::move(built), stop.stop_requested());
+        } catch (...) {
+            attempt.fail(std::current_exception());
+        }
+    } else {
+        co_await attempt.waiter();
+    }
+    co_return attempt.result(stop.stop_requested());
+}
+
 } // namespace aniparse::detail
