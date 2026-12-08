@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -6,6 +7,12 @@
 #include "aniparse/utility/Result.hpp"
 
 namespace aniparse {
+
+namespace detail {
+unexpected<RequestError> make_decode_response_error(const boost::json::value& document,
+                                                    std::string_view description,
+                                                    std::string message);
+} // namespace detail
 
 /**
  * @brief Decode a response model and map structural failures to UnexpectedResponse.
@@ -24,9 +31,7 @@ Result<T> decode_response(const boost::json::value& document,
                           std::string_view description = "Invalid JSON response", const Context& context = {}) {
 	auto result = json::decode<T>(document, context);
 	if (!result) {
-		return make_request_error(RequestErrorCode::UnexpectedResponse,
-		                          std::string(description) + ": " + result.error().message(),
-		                          std::nullopt, boost::json::serialize(document));
+		return detail::make_decode_response_error(document, description, result.error().message());
 	}
 	return std::move(*result);
 }
