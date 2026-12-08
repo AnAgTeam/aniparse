@@ -4,4 +4,4 @@
 	branch = nightly
 [submodule "lexbor"]
 	path = lexbor
-	url = https://github.com/lexbor/lexbor
+	url = https://github.com/AnAgTeam/lexbor
