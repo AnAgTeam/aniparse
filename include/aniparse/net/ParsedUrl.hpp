@@ -25,7 +25,7 @@ class ParsedUrl {
 public:
 	/**
 	 * @brief Parse an absolute URL.
-	 * @param url The URL string
+	 * @param url Absolute URL string with any non-ASCII characters encoded as UTF-8.
 	 * @return The parsed URL, or nullopt if lexbor rejects it (e.g. no scheme)
 	 */
 	[[nodiscard]] static std::optional<ParsedUrl> parse(std::string_view url);
