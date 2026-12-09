@@ -110,6 +110,8 @@ template<typename T>
 class RequestTask;
 
 namespace detail {
+unexpected<RequestError> current_request_failure();
+
 template<typename T>
 class RequestPromise : public asyncnet::NetworkPromise<Result<T>> {
     using Base = asyncnet::NetworkPromise<Result<T>>;
@@ -119,14 +121,7 @@ public:
 
     void unhandled_exception() noexcept {
         try {
-            throw;
-        } catch (tl::bad_expected_access<RequestError>& failure) {
-            try {
-                this->return_value(unexpected(std::move(failure).error()));
-            } catch (...) {
-                // Preserve an exception raised while storing the result too.
-                Base::unhandled_exception();
-            }
+            this->return_value(current_request_failure());
         } catch (...) {
             Base::unhandled_exception();
         }
