@@ -9,7 +9,9 @@
 
 namespace aniparse::html {
 HTMLParser::HTMLParser() : parser_(lxb_html_parser_create()) {
-	lxb_html_parser_init(parser_);
+	if (lxb_html_parser_init(parser_) != LXB_STATUS_OK) {
+		parser_ = lxb_html_parser_destroy(parser_);
+	}
 }
 
 HTMLParser::HTMLParser(HTMLParser&& other) noexcept : parser_(std::exchange(other.parser_, nullptr)) {
@@ -30,6 +32,10 @@ HTMLParser& HTMLParser::operator=(HTMLParser&& other) noexcept {
 }
 
 expected<HTMLDocument, HTMLParseError> HTMLParser::try_parse(std::string_view text, bool remove_bom) {
+	if (!parser_) {
+		return unexpected(HTMLParseError("Failed to initialize HTML parser"));
+	}
+
 	if (remove_bom && text.compare(0, 3, "\xEF\xBB\xBF") == 0) {
 		text = text.substr(3);
 	}
