@@ -41,7 +41,7 @@ public:
         finish_offset(page, offset_from(filters).value(), page.results.size(), static_cast<std::size_t>(offset_from(filters).value()) + page.results.size() < std::size(entries));
         co_return page;
     }
-    RequestTask<PageResults<MangaPage>> load_chapter_pages(
+    RequestTask<MangaChapterPages> load_chapter_pages(
         RequestContext, MangaChapterRef, GetFilters,
         std::optional<MangaTranslationID>) const override {
         // A metadata-only source need not provide a reader.

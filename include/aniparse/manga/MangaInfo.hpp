@@ -4,6 +4,7 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
+#include "aniparse/catalog/Pagination.hpp"
 #include "aniparse/media/Ids.hpp"
 #include "aniparse/media/MediaInfo.hpp"
 #include "aniparse/media/RelatedWork.hpp"
@@ -267,6 +268,30 @@ struct MangaPage {
 	/// dimensions when the source states them. Its url is never empty for a page a
 	/// source actually serves. @see Image
 	Image image;
+};
+
+/// Suggested presentation for a source-defined group of chapter images.
+enum class MangaPageGroupPresentation {
+	ContinuousPage, ///< Display consecutive vertical fragments as one logical page.
+	Stack,          ///< Collapse thumbnails together while keeping images individually readable.
+};
+
+/// Absolute, zero-based half-open range within one chapter and translation.
+struct MangaPageGroup {
+	std::size_t begin;
+	std::size_t end;
+	MangaPageGroupPresentation presentation;
+};
+
+/// A contiguous batch of chapter images in reading order.
+struct MangaChapterPages {
+	/// Absolute position of pages.results[0] when the batch contains images.
+	std::size_t first_page_index = 0;
+	/// Continuation and total count refer to individual images.
+	PageResults<MangaPage> pages;
+	/// Complete, ordered, disjoint ranges intersecting this batch. Repeat a crossing
+	/// range in each affected batch. Ungrouped images have no entry.
+	std::vector<MangaPageGroup> groups;
 };
 
 } // namespace aniparse

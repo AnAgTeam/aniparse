@@ -51,8 +51,8 @@ struct ReadingGetter : MangaGetter {
         info.common.previews.push_back(Image{.variants = { ImageVariant{ .url = "https://example.org/detail.jpg" } }});
         co_return info;
     }
-    RequestTask<PageResults<MangaPage>> load_chapter_pages(RequestContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const override {
-        co_return PageResults<MangaPage>{};
+    RequestTask<MangaChapterPages> load_chapter_pages(RequestContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const override {
+        co_return MangaChapterPages{};
     }
     std::string canonical_url(RequestContext) const override { return "https://example.org/manga/1"; }
     RequestTask<SerializedGetterData> serialize() const override { co_return SerializedGetterData{.url = "1"}; }

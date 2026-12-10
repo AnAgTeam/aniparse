@@ -49,7 +49,7 @@ struct StubMangaGetter : MangaGetter {
 		out.common.title = "stub";
 		co_return out;
 	}
-	RequestTask<PageResults<MangaPage>> load_chapter_pages(
+	RequestTask<MangaChapterPages> load_chapter_pages(
 	    RequestContext, MangaChapterRef, GetFilters, std::optional<MangaTranslationID>) const override {
 		co_return make_request_error(RequestErrorCode::NotImplemented, "");
 	}

@@ -202,11 +202,11 @@ struct MangaGetter {
 	 * @param translation The translation the chapter belongs to, from
 	 *        load_translations(); nullopt = the source's own default. Ignored by
 	 *        sources with no translation axis.
-	 * @return A page of MangaPage fetch descriptors, or a RequestError
+	 * @return A contiguous image batch and its source-defined groups, or a RequestError
 	 * @note Keep this object alive until the returned task completes or is destroyed;
 	 *       the task does not retain its receiver.
 	 */
-	virtual RequestTask<PageResults<MangaPage>> load_chapter_pages(
+	virtual RequestTask<MangaChapterPages> load_chapter_pages(
 	    RequestContext context,
 	    MangaChapterRef chapter,
 	    GetFilters filters,
