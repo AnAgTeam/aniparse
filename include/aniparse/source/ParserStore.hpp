@@ -39,6 +39,7 @@ public:
 	};
 	using Domains = detail::DomainStore<Parser, EmplaceDomainsSink, ParserDomainEmitter>;
 	using DomainEdit = Domains::Edit;
+	using ParserRange = Domains::ValueRange;
 
 	class Edit {
 	public:
@@ -100,12 +101,11 @@ public:
 
 	/**
 	 * @brief All registered parsers, in identifier order.
-	 * A snapshot copy for enumeration — e.g. a UI listing the available sources,
-	 * each parser exposing info()/identifier()/capabilities(). Not a live view:
-	 * parsers added afterwards are not reflected until the next call.
-	 * @return The registered parsers.
+	 * The range retains the snapshot across store updates. Iterators yield
+	 * const references to shared parser pointers and are valid while the range lives.
+	 * @return A range over the snapshot current at the time of the call.
 	 */
-	[[nodiscard]] std::vector<std::shared_ptr<Parser>> parsers() const;
+	[[nodiscard]] ParserRange parsers() const;
 
 	/**
 	 * @brief Route a URL to its provider and catalog in one step.

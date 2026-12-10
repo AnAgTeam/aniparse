@@ -91,7 +91,7 @@ std::shared_ptr<Parser> ParserStore::find_by_key(std::string_view key) const {
 	return domains_.find_by_key(key);
 }
 
-std::vector<std::shared_ptr<Parser>> ParserStore::parsers() const {
+ParserStore::ParserRange ParserStore::parsers() const {
 	return domains_.values();
 }
 

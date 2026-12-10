@@ -120,7 +120,8 @@ std::shared_ptr<VideoExtractor> VideoExtractorStore::find_by_key(std::string_vie
 }
 
 std::vector<std::shared_ptr<VideoExtractor>> VideoExtractorStore::extractors() const {
-	return domains_.values();
+	const auto values = domains_.values();
+	return {values.begin(), values.end()};
 }
 
 std::optional<VideoExtractionRoute> VideoExtractorStore::route_url(std::string_view url) const {

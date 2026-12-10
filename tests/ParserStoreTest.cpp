@@ -67,12 +67,21 @@ TEST_CASE("ParserStore parsers() enumerates every registered parser in identifie
 	parser_store.add_parser(std::make_unique<NamedParser>("AniList"));
 	parser_store.add_parser(std::make_unique<NamedParser>("Danbooru"));
 
-	auto all = parser_store.parsers();
+	const auto all = parser_store.parsers();
+	static_assert(std::same_as<std::ranges::range_reference_t<decltype(all)>,
+	                           const std::shared_ptr<aniparse::Parser>&>);
 	REQUIRE(all.size() == 3);
-	// parsers_ is a std::map keyed by identifier -> enumeration is id-sorted.
-	CHECK(all[0]->identifier() == "AniList");
-	CHECK(all[1]->identifier() == "Danbooru");
-	CHECK(all[2]->identifier() == "Kitsu");
+	auto it = all.begin();
+	{
+		auto edit = parser_store.begin_edit();
+		REQUIRE(edit.remove_parser("Danbooru"));
+		edit.commit();
+	}
+	CHECK(parser_store.parsers().size() == 2);
+	CHECK((*it++)->identifier() == "AniList");
+	CHECK((*it++)->identifier() == "Danbooru");
+	CHECK((*it++)->identifier() == "Kitsu");
+	CHECK(it == all.end());
 }
 
 TEST_CASE("ParserStore add") {

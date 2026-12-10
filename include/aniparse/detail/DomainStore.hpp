@@ -48,17 +48,7 @@ public:
 	[[nodiscard]] ValuePtr find_by_key(std::string_view identifier) const {
 		auto snapshot = snapshot_.load();
 		auto it       = snapshot->entries.find(identifier);
-		return it == snapshot->entries.end() ? nullptr : it->second.value;
-	}
-
-	[[nodiscard]] std::vector<ValuePtr> values() const {
-		auto snapshot = snapshot_.load();
-		std::vector<ValuePtr> result;
-		result.reserve(snapshot->entries.size());
-		for (const auto& [identifier, entry] : snapshot->entries) {
-			result.push_back(entry.value);
-		}
-		return result;
+		return it == snapshot->entries.end() ? nullptr : it->second;
 	}
 
 	template <class Predicate>
@@ -74,9 +64,7 @@ public:
 private:
 	using Scanner = DomainScanner<ValuePtr>;
 
-	struct Entry {
-		ValuePtr value;
-	};
+	using Entries = std::map<std::string, ValuePtr, std::less<>>;
 
 	class DomainAdder final : public DomainContext {
 	public:
@@ -93,7 +81,7 @@ private:
 	};
 
 	struct Snapshot {
-		std::map<std::string, Entry, std::less<>> entries;
+		Entries entries;
 		DomainOverrides volatile_domains;
 		std::shared_ptr<Scanner> scanner;
 	};
@@ -113,15 +101,15 @@ private:
 	static_assert(std::ranges::contiguous_range<DomainLabel>);
 
 	std::shared_ptr<const Snapshot> make_snapshot(
-	    std::map<std::string, Entry, std::less<>> entries,
+	    Entries entries,
 	    DomainOverrides volatile_domains) {
 		auto scanner = std::make_shared<Scanner>();
-		for (const auto& [identifier, entry] : entries) {
-			DomainAdder adder(*scanner, entry.value);
-			emitter_(*entry.value, adder);
-			auto add_domains = [&scanner, &entry](const std::vector<std::string>& domains) {
+		for (const auto& [identifier, value] : entries) {
+			DomainAdder adder(*scanner, value);
+			emitter_(*value, adder);
+			auto add_domains = [&scanner, &value](const std::vector<std::string>& domains) {
 				for (const std::string& domain : domains) {
-					scanner->add_domain_parser(split_domains(domain), entry.value);
+					scanner->add_domain_parser(split_domains(domain), value);
 				}
 			};
 			if (auto it = volatile_domains.find(identifier); it != volatile_domains.end()) {
@@ -136,7 +124,7 @@ private:
 	}
 
 	void commit(std::shared_ptr<const Snapshot> base,
-	            std::map<std::string, Entry, std::less<>> entries,
+	            Entries entries,
 	            DomainOverrides volatile_domains) {
 		std::lock_guard lock(writer_mutex_);
 		auto live = snapshot_.load();
@@ -151,6 +139,21 @@ private:
 	AtomicSharedPtr<const Snapshot> snapshot_;
 
 public:
+	class ValueRange {
+	public:
+		[[nodiscard]] auto begin() const { return std::views::values(snapshot_->entries).begin(); }
+		[[nodiscard]] auto end() const { return std::views::values(snapshot_->entries).end(); }
+		[[nodiscard]] auto size() const { return snapshot_->entries.size(); }
+		[[nodiscard]] bool empty() const { return snapshot_->entries.empty(); }
+
+	private:
+		friend class DomainStore;
+		explicit ValueRange(std::shared_ptr<const Snapshot> snapshot) : snapshot_(std::move(snapshot)) {}
+		std::shared_ptr<const Snapshot> snapshot_;
+	};
+
+	[[nodiscard]] ValueRange values() const { return ValueRange(snapshot_.load()); }
+
 	/** A local mutable draft of one DomainStore snapshot. */
 	class Edit {
 	public:
@@ -160,9 +163,8 @@ public:
 		Edit& operator=(Edit&&) noexcept = default;
 
 		ValuePtr add(std::string identifier, ValuePtr value) {
-			auto [it, inserted] = entries_.emplace(
-			    std::move(identifier), Entry{ .value = std::move(value) });
-			return inserted ? it->second.value : nullptr;
+			auto [it, inserted] = entries_.emplace(std::move(identifier), std::move(value));
+			return inserted ? it->second : nullptr;
 		}
 
 		[[nodiscard]] bool contains(std::string_view identifier) const {
@@ -199,7 +201,7 @@ public:
 
 		DomainStore* store_;
 		std::shared_ptr<const Snapshot> base_;
-		std::map<std::string, Entry, std::less<>> entries_;
+		Entries entries_;
 		DomainOverrides volatile_domains_;
 	};
 
