@@ -93,13 +93,115 @@ consteval CatalogDeclaration make_catalog_decl(CatalogMetadata info = T::declara
     }};
 }
 
+/// Fields omitted from a patch retain the profile's static defaults.
+/// Directly initialize patches with new nonempty address lists in static storage.
+template<class T>
+struct ProfileMetadataPatch {
+    std::string_view id = T::declaration.id;
+    std::string_view name = T::declaration.name;
+    std::initializer_list<std::string_view> domains = T::declaration.domains;
+    std::initializer_list<std::string_view> mirrors = T::declaration.mirrors;
+    std::string_view canonical_base_url = T::declaration.canonical_base_url;
+};
+
+/// Fields omitted from a patch retain the catalog getter's static defaults.
+template<class T>
+struct CatalogMetadataPatch {
+    std::string_view id = T::declaration.id;
+    std::string_view name = T::declaration.name;
+    std::string_view profile_id = T::declaration.profile_id;
+    CatalogKinds kinds = T::declaration.kinds;
+    CatalogCapabilities capabilities = T::declaration.capabilities;
+    ArtworkDeclaration icon = T::declaration.icon;
+};
+
+/// Bind the profile factory to its defaults with the supplied field replacements.
+template<class T>
+consteval ProfileDeclaration update_profile_decl(ProfileMetadataPatch<T> patch) {
+    return make_profile_decl<T>({
+        .id = patch.id,
+        .name = patch.name,
+        .domains = patch.domains,
+        .mirrors = patch.mirrors,
+        .canonical_base_url = patch.canonical_base_url,
+    });
+}
+
+/// Bind the catalog factory to its defaults with the supplied field replacements.
+template<class T>
+consteval CatalogDeclaration update_catalog_decl(CatalogMetadataPatch<T> patch) {
+    return make_catalog_decl<T>({
+        .id = patch.id,
+        .name = patch.name,
+        .profile_id = patch.profile_id,
+        .kinds = patch.kinds,
+        .capabilities = patch.capabilities,
+        .icon = patch.icon,
+    });
+}
+
+template<std::size_t Profiles, std::size_t Catalogs = 0>
+struct ParserDeclaration;
+
+namespace detail {
+/// Empty last member that validates the preceding aggregate fields during initialization.
+class ParserDeclarationCheck {
+    template<std::size_t, std::size_t>
+    friend struct aniparse::ParserDeclaration;
+
+    ParserDeclarationCheck(const ParserDeclarationCheck&) = default;
+    ParserDeclarationCheck& operator=(const ParserDeclarationCheck&) = default;
+    explicit constexpr ParserDeclarationCheck(
+        const ParserMetadata& info, std::span<const ProfileDeclaration> profiles,
+        std::span<const CatalogDeclaration> catalogs) {
+        if (info.id.empty()) throw "Parser ID must not be empty";
+        for (std::size_t i = 0; i < profiles.size(); ++i) {
+            if (profiles[i].info.id.empty() || !profiles[i].factory) throw "Invalid profile declaration";
+            for (std::size_t j = 0; j < i; ++j)
+                if (profiles[i].info.id == profiles[j].info.id) throw "Duplicate profile ID";
+        }
+        for (std::size_t i = 0; i < catalogs.size(); ++i) {
+            if (catalogs[i].info.id.empty() || !catalogs[i].factory) throw "Invalid catalog declaration";
+            for (std::size_t j = 0; j < i; ++j)
+                if (catalogs[i].info.id == catalogs[j].info.id) throw "Duplicate catalog ID";
+            bool found = false;
+            for (const auto& profile : profiles) found |= profile.info.id == catalogs[i].info.profile_id;
+            if (!found) throw "Catalog references an undeclared profile";
+        }
+    }
+};
+} // namespace detail
+
 /// Owned fixed-size tables; their string views and address lists borrow static data.
 template<std::size_t Profiles, std::size_t Catalogs>
 struct ParserDeclaration {
+    static_assert(Profiles > 0, "A parser must declare at least one profile");
+
     ParserMetadata info;
     std::array<ProfileDeclaration, Profiles> profiles;
-    std::array<CatalogDeclaration, Catalogs> catalogs;
+    std::array<CatalogDeclaration, Catalogs> catalogs{};
+    // Keep last so the check can read every field during constexpr aggregate initialization.
+    // A consteval constructor would require this subexpression to be constant on its own.
+    [[no_unique_address]] detail::ParserDeclarationCheck checked{info, profiles, catalogs};
 };
+
+// Array references deduce bounds from braced entries. The std::array overloads
+// also accept existing tables and give an omitted or empty catalog list size zero.
+template<std::size_t P, std::size_t C>
+ParserDeclaration(ParserMetadata, const ProfileDeclaration (&)[P], const CatalogDeclaration (&)[C])
+    -> ParserDeclaration<P, C>;
+
+template<std::size_t P, std::size_t C = 0>
+ParserDeclaration(ParserMetadata, const ProfileDeclaration (&)[P], std::array<CatalogDeclaration, C> = {})
+    -> ParserDeclaration<P, C>;
+
+template<std::size_t P, std::size_t C>
+ParserDeclaration(ParserMetadata, std::array<ProfileDeclaration, P>, const CatalogDeclaration (&)[C])
+    -> ParserDeclaration<P, C>;
+
+template<std::size_t P, std::size_t C = 0>
+ParserDeclaration(ParserMetadata, std::array<ProfileDeclaration, P>, std::array<CatalogDeclaration, C> = {})
+    -> ParserDeclaration<P, C>;
 
 /**
  * @brief Validate static identities and cross-references during compilation.
@@ -111,21 +213,6 @@ struct ParserDeclaration {
 template<std::size_t P, std::size_t C>
 consteval auto make_parser_decl(ParserMetadata info, std::array<ProfileDeclaration, P> profiles,
                                std::array<CatalogDeclaration, C> catalogs) {
-    static_assert(P > 0, "A parser must declare at least one profile");
-    if (info.id.empty()) throw "Parser ID must not be empty";
-    for (std::size_t i = 0; i < P; ++i) {
-        if (profiles[i].info.id.empty() || !profiles[i].factory) throw "Invalid profile declaration";
-        for (std::size_t j = 0; j < i; ++j)
-            if (profiles[i].info.id == profiles[j].info.id) throw "Duplicate profile ID";
-    }
-    for (std::size_t i = 0; i < C; ++i) {
-        if (catalogs[i].info.id.empty() || !catalogs[i].factory) throw "Invalid catalog declaration";
-        for (std::size_t j = 0; j < i; ++j)
-            if (catalogs[i].info.id == catalogs[j].info.id) throw "Duplicate catalog ID";
-        bool found = false;
-        for (const auto& profile : profiles) found |= profile.info.id == catalogs[i].info.profile_id;
-        if (!found) throw "Catalog references an undeclared profile";
-    }
     return ParserDeclaration<P, C>{info, profiles, catalogs};
 }
 

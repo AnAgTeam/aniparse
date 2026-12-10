@@ -4,10 +4,9 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/source/Capabilities.hpp"
+#include "aniparse/source/ParserDeclaration.hpp"
 
 #include <optional>
-#include <span>
 #include <string_view>
 
 namespace aniparse::engines {
@@ -34,21 +33,8 @@ struct BooruStaticParamAuth {
  * no new getter or parser code. @see BooruParser
  */
 struct BooruSite {
-	/// Stable routing/config key (Parser::identifier). Distinguishes two sites whose
-	/// post ids collide, and keys any catalog override (domains/mirrors) for this site.
-	std::string_view identifier;
-	/// Human-facing display name (ParserInfo::name); may equal @ref identifier.
-	std::string_view name;
-	/// Primary content language as a BCP-47 tag ("en", "ru", "multi").
-	std::string_view primary_language;
-	/// The hosts this source owns, for URL routing (Parser::emplace_domains). The
-	/// built-in set; a catalog refresh unions volatile domains onto it.
-	std::span<const std::string_view> domains;
-	/// The API fetch host(s) — the built-in mirror set (ParserProfile::mirrors), routed
-	/// through RequestContext::base_url so a catalog override can move them. Distinct
-	/// from @ref domains (URL-routing ownership): two sites running the same engine
-	/// differ here (their own API hosts).
-	std::span<const std::string_view> api_hosts;
+	ParserMetadata info;
+	ProfileMetadata profile;
 	/// The Referer to attach to every media fetch (image / poster / preview), when the
 	/// source hotlink-protects its media — the img host 302s a bare GET, and a Referer
 	/// of the site returns the bytes. nullopt for sources that serve media to a bare
@@ -56,7 +42,7 @@ struct BooruSite {
 	std::optional<std::string_view> media_referer;
 	/// Accessor to the shared engine instance (a static per-family singleton). A
 	/// function pointer, so the descriptor stays a constant expression.
-	const BooruEngine& (*engine)();
+	const BooruEngine& (*engine)() = nullptr;
 	/// Parser-level capability flags (Parser::capabilities) — e.g. whether the
 	/// source hosts adult content. A datum, since a SFW booru would clear adult_source.
 	/// Lists only what the site adds: BooruParser always advertises
@@ -65,6 +51,26 @@ struct BooruSite {
 	CapabilitiesFlags capabilities;
 	/// The credential model, or nullopt for an anonymous source (reads need no login).
 	std::optional<BooruStaticParamAuth> auth;
+
+	class Check {
+		friend struct BooruSite;
+
+		Check(const Check&) = default;
+		Check& operator=(const Check&) = default;
+		explicit constexpr Check(const BooruSite& site) {
+			if (site.info.id.empty()) throw "Parser ID must not be empty";
+			if (site.profile.id.empty()) throw "Invalid profile declaration";
+			if (!site.engine) throw "A booru site requires an engine";
+			if (!site.profile.domains.size())
+				throw "A booru site requires routing domains";
+			if (site.auth && (site.auth->user_param.empty() || site.auth->key_param.empty()
+			    || site.auth->user_param == site.auth->key_param))
+				throw "Booru credentials require two distinct nonempty parameter names";
+		}
+	};
+	// Keep last so the check can read every field during constexpr aggregate initialization.
+	// A consteval constructor would require this subexpression to be constant on its own.
+	[[no_unique_address]] Check checked{*this};
 };
 
 } // namespace aniparse::engines

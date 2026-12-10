@@ -16,20 +16,21 @@ public:
         .mirrors = {"https://example.org/api/"},
         .canonical_base_url = "https://example.org",
     };
-    inline static constexpr auto declaration = make_parser_decl(
-        ParserMetadata{
+    inline static constexpr auto declaration = ParserDeclaration{
+        .info = {
             .id = "Example",
             .name = "Example",
         },
-        std::array{make_profile_decl<ParserProfile>(profile)},
-        std::array{
-            make_catalog_decl<MyCatalog>(CatalogMetadata{
+        .profiles = {make_profile_decl<ParserProfile>(profile)},
+        .catalogs = {
+            make_catalog_decl<MyCatalog>({
                 .id = "manga",
                 .name = "Manga",
                 .profile_id = "main",
                 .kinds = catalog_kinds::manga,
             }),
-        });
+        },
+    };
 };
 ```
 
@@ -42,7 +43,28 @@ address into ParserProfile before returning it. Base address accessors read thos
 static defaults. A behavior class can put
 its defaults in `static constexpr ProfileMetadata declaration`, allowing
 `make_profile_decl<Behavior>()` without an explicit argument. Catalog behavior
-can likewise supply `CatalogMetadata declaration`.
+can likewise supply `CatalogMetadata declaration` for `make_catalog_decl<MyCatalog>()`.
+
+Use `update_profile_decl<T>` or `update_catalog_decl<T>` to reuse the same
+factory and inherit omitted fields from `T::declaration`. Each supplied field
+replaces that whole field, including an explicitly empty list or capability set.
+
+```cpp
+// Inside the parser, when these behavior types supply static defaults.
+inline static constexpr ProfileMetadataPatch<MyProfile> mirror_patch{
+    .id = "alternate",
+    .mirrors = {"https://mirror.example.org/api/"},
+};
+inline static constexpr auto declaration = ParserDeclaration{
+    .info = {.id = "Example"},
+    .profiles = {make_profile_decl<MyProfile>(), update_profile_decl<MyProfile>(mirror_patch)},
+    .catalogs = {update_catalog_decl<MyCatalog>({.profile_id = "alternate"})},
+};
+```
+
+A new nonempty domain or mirror list needs static backing storage, as in
+`mirror_patch` above. A patch with only strings backed by literals or an empty
+list can be passed inline, for example `update_profile_decl<MyProfile>({.mirrors = {}})`.
 
 The parser owns the table entries. Catalog/profile IDs remain independent, and
 several catalogs may reference one profile. Full mirror URLs may contain paths.
@@ -52,7 +74,7 @@ sessions and `RequestContext`.
 
 ## Validation and ownership
 
-`make_parser_decl` is consteval: the parser ID must be nonempty, profile and
+A constexpr `ParserDeclaration` validates its fields during aggregate initialization: the parser ID must be nonempty, profile and
 catalog IDs must be nonempty and unique in their respective tables, and each
 catalog must name a declared profile. Factory helpers check inheritance and
 constructibility. Unknown runtime IDs return nullptr through the existing API.
@@ -114,3 +136,31 @@ legacy implementations continue to supply their addresses through overrides.
 The bound address views borrow static declaration storage and remain valid after
 the parser is destroyed. ProfileSession still copies its binding data, preserving
 session isolation and the existing runtime override behavior.
+
+## Sites sharing a booru engine
+
+Declare an `inline static constexpr engines::BooruSite site` in the concrete parser class. Its `info` describes
+the parser, and `profile` contains the persisted profile ID, routing domains and
+API mirrors. The same descriptor selects the engine, media Referer, capabilities
+and optional credential parameter names.
+
+```cpp
+class ExampleParser final : public engines::DeclaredBooruParser<ExampleParser> {
+public:
+    inline static constexpr engines::BooruSite site{
+        .info = {.id = "Example", .name = "Example"},
+        .profile = {.id = default_profile_id, .name = "Default", .domains = {"example.org"}},
+        .engine = &example::engine,
+    };
+};
+
+edit.add_parser(std::make_shared<ExampleParser>());
+```
+
+The site validates its fields when its constexpr descriptor is initialized, even without registration.
+The adapter generates a single profile factory and an empty catalog table.
+Compilation checks the parser and profile IDs, engine pointer, routing domains,
+and distinct nonempty credential parameter names when auth is enabled.
+A site may leave its built-in mirrors empty and obtain its API base URL from profile
+overrides or an explicit session mirror. Routing, profile configuration,
+authentication and image getter creation share the implementation in `BooruParser.cpp`.

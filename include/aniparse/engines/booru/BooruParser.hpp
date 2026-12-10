@@ -4,7 +4,6 @@
  * Author: Toilettrauma <macosinternal@gmail.com>
  */
 #pragma once
-#include "aniparse/source/Parser.hpp"
 #include "aniparse/engines/booru/BooruSite.hpp"
 
 namespace aniparse::engines {
@@ -16,13 +15,8 @@ namespace aniparse::engines {
  * site constant (see the thin per-site subclasses). The site reference must outlive the
  * parser (site descriptors are static constants).
  */
-class BooruParser : public Parser {
+class BooruParser : public DeclarationParser {
 public:
-
-	explicit BooruParser(const BooruSite& site) : site_(site) {}
-
-	ParserInfo info() const override;
-	std::string identifier() const override;
 	/**
 	 * @copydoc aniparse::Parser::valid_for_url
 	 */
@@ -36,17 +30,29 @@ public:
 	 * @return The site's capability flags, with the image-library bit added
 	 */
 	ParserCapabilities capabilities() const override;
-	void emplace_domains(EmplaceDomainsSink& sink) const override;
 
 	std::unique_ptr<ImagesGetter> make_images_getter() const override;
 
 protected:
-    /**
-     * @copydoc Parser::make_profile_impl
-     */
-    std::unique_ptr<ParserProfile> make_profile_impl(ProfileInfo info) const override;
+	BooruParser(const BooruSite& site, const ParserDeclaration<1, 0>& declaration);
+	static std::unique_ptr<ParserProfile> make_site_profile(ProfileInfo info, const BooruSite& site);
 
+private:
 	const BooruSite& site_;
+};
+
+/// Bind a concrete parser's static site to the shared booru implementation.
+template<class Derived>
+class DeclaredBooruParser : public BooruParser {
+	inline static constexpr ParserDeclaration<1, 0> declaration{
+	    .info = Derived::site.info,
+	    .profiles = {ProfileDeclaration{Derived::site.profile, [](ProfileInfo info) {
+		    return make_site_profile(std::move(info), Derived::site);
+	    }}},
+	};
+
+protected:
+	DeclaredBooruParser() : BooruParser(Derived::site, declaration) {}
 };
 
 } // namespace aniparse::engines

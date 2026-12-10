@@ -15,16 +15,8 @@
 
 namespace aniparse::engines {
 
-ParserInfo BooruParser::info() const {
-	return ParserInfo{
-	    .name             = std::string(site_.name),
-	    .primary_language = std::string(site_.primary_language),
-	};
-}
-
-std::string BooruParser::identifier() const {
-	return std::string(site_.identifier);
-}
+BooruParser::BooruParser(const BooruSite& site, const ParserDeclaration<1, 0>& declaration)
+    : DeclarationParser(declaration.info, declaration.profiles, declaration.catalogs), site_(site) {}
 
 bool BooruParser::valid_for_url(const ParsedUrl& url) const {
 	// The engine knows the site's URL scheme; a post or (where supported) a pool URL
@@ -42,20 +34,12 @@ ParserCapabilities BooruParser::capabilities() const {
 	return { .flags = site_.capabilities | capabilities_flags::supports_images_store };
 }
 
-void BooruParser::emplace_domains(EmplaceDomainsSink& sink) const {
-	for (std::string_view domain : site_.domains) {
-		sink.add_domain(domain);
-	}
-}
-
-
 namespace {
 class BooruProfile final : public ParserProfile {
 public:
     BooruProfile(ProfileInfo info, const BooruSite& site)
         : ParserProfile(std::move(info)), site_(site) {}
     void configure(ParserConfig& config) const override;
-    std::span<const std::string_view> mirrors() const override;
     RequestTask<void> authenticate_impl(
 	    AuthenticationSession& candidate,
 	    AuthenticationData credentials) const override;
@@ -70,10 +54,6 @@ void BooruProfile::configure(ParserConfig& config) const {
 	for (const auto& [name, value] : site_.engine().api_headers()) {
 		config.headers.set(name, value);
 	}
-}
-
-std::span<const std::string_view> BooruProfile::mirrors() const {
-	return site_.api_hosts;
 }
 
 std::unique_ptr<ImagesGetter> BooruParser::make_images_getter() const {
@@ -108,8 +88,8 @@ AuthKeys BooruProfile::auth_keys() const noexcept {
 	return keys;
 }
 
-std::unique_ptr<ParserProfile> BooruParser::make_profile_impl(ProfileInfo info) const {
-    return std::make_unique<BooruProfile>(std::move(info), site_);
+std::unique_ptr<ParserProfile> BooruParser::make_site_profile(ProfileInfo info, const BooruSite& site) {
+    return std::make_unique<BooruProfile>(std::move(info), site);
 }
 
 } // namespace aniparse::engines
