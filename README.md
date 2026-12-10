@@ -128,10 +128,11 @@ Previews are local data; `load_info()` may make a request. The root, profile and
 item remain alive through their member coroutine calls. An anime getter uses
 `load_info()` in the same way; a mixed catalog need not return manga in every page.
 
-**To write a source**, copy the [minimal manga parser](examples/example_manga_parser.cpp)
-and its [fixture getter](examples/ExampleManga.hpp). It is an offline metadata source:
-start with the source declaration and getter contract, then add the features your
-source actually supports. Separate [examples](examples/README.md) cover login,
+**To write a source**, start with the [parser declaration guide](docs/parser-declarations.md).
+It covers static profile and catalog tables and sources that share a booru engine.
+The [minimal manga parser](examples/example_manga_parser.cpp) and its
+[fixture getter](examples/ExampleManga.hpp) demonstrate the runtime interface offline.
+Separate [examples](examples/README.md) cover login,
 mixed catalogs, filters, related URLs, HTML parsing and HTTP requests.
 
 With the [dependencies](#requirements) installed, run the minimal example from

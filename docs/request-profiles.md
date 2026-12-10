@@ -12,8 +12,14 @@ flow and `auth_keys` declares durable credentials. Account state belongs to
 
 ## Factory ownership and identity
 
-Implement `make_profile_impl(ProfileInfo)` and construct the derived profile from
-that descriptor. The public `Parser::make_profile` validates the returned profile
+A declarative parser binds a concrete profile with `make_profile_decl<T>()`.
+Place built-in domains, mirrors and the frontend origin in the profile's static
+`ProfileMetadata declaration`. Use `update_profile_decl<T>` when another
+profile ID reuses the same behavior with different settings.
+[Profile declaration and storage examples](parser-declarations.md)
+
+Parsers implementing the virtual hooks directly construct the derived profile
+from the descriptor passed to `make_profile_impl(ProfileInfo)`. The public `Parser::make_profile` validates the returned profile
 and binds the owning parser ID automatically. A profile cannot select or replace
 its own parser identity. Catalog roots retain their own catalog and profile IDs.
 

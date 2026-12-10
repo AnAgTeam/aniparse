@@ -37,7 +37,7 @@ independent of catalog selection; image-container routes have no catalog ID.
 
 | If you want to… | Start at |
 |---|---|
-| Write a new source | aniparse::Parser, then aniparse::CatalogRootGetter |
+| Write a new source | [Parser declarations](parser-declarations.md), then aniparse::CatalogRootGetter |
 | Select catalogs and interpret cards | [Content catalogs](mixed-catalog.md) |
 | Create contexts and authenticate | [Request profiles](request-profiles.md) |
 | Build and validate search filters | [Search](search.md) |

@@ -1,4 +1,4 @@
-# Declarative parser prototype
+# Parser declarations
 
 `ParserDeclaration.hpp` provides an optional implementation of the existing
 `Parser` interface. An author writes an inline static constexpr declaration in
@@ -66,21 +66,31 @@ A new nonempty domain or mirror list needs static backing storage, as in
 `mirror_patch` above. A patch with only strings backed by literals or an empty
 list can be passed inline, for example `update_profile_decl<MyProfile>({.mirrors = {}})`.
 
-The parser owns the table entries. Catalog/profile IDs remain independent, and
-several catalogs may reference one profile. Full mirror URLs may contain paths.
-Domains are routing declarations, not mirror URLs; they are gathered from all
-profiles. Runtime settings and remote overrides still resolve through profile
-sessions and `RequestContext`.
+The declaration owns its fixed-size tables. Write `.profiles = {...}` and
+`.catalogs = {...}` to deduce their sizes, or supply existing `std::array`
+tables. At least one profile is required. Image-only sources can omit
+`.catalogs` or write `.catalogs = {}`. Multiple catalogs can select one profile.
+
+`make_profile_decl<T>(metadata)` and `make_catalog_decl<T>(metadata)` use the
+entire supplied metadata object. Use the update helpers for partial replacements.
+For example, an inline patch with `.id = "alternate"` inherits all addresses.
+A patch with `.mirrors = {}` clears the built-in mirrors. The request snapshot
+resolves the selected session URL first, then the effective mirrors from
+profile overrides or built-in settings. With no available base, `base_url()`
+is empty. Domains are bare routing hosts, and mirror URLs may include API paths.
 
 ## Validation and ownership
 
-A constexpr `ParserDeclaration` validates its fields during aggregate initialization: the parser ID must be nonempty, profile and
-catalog IDs must be nonempty and unique in their respective tables, and each
-catalog must name a declared profile. Factory helpers check inheritance and
-constructibility. Unknown runtime IDs return nullptr through the existing API.
-Factories return fresh unique_ptr objects. Before publishing an object, the
-runtime adapter binds the selected metadata into its private base state, so a
-constructor cannot substitute another public identity.
+Initializing a `constexpr ParserDeclaration` checks the parser ID, nonempty
+profile and catalog IDs, uniqueness within each table, non-null factories and
+each catalog's reference to a declared profile. An invalid declaration fails
+compilation even if its parser is never registered. When parser sets are
+combined at runtime, `ParserStore::Edit::add_parser()` rejects a repeated parser
+ID across the combined set.
+
+The factory helpers check inheritance and constructibility. Each runtime
+factory call for a known ID returns a fresh `std::unique_ptr`. The adapter binds
+the selected metadata before returning it. Unknown IDs return `nullptr`.
 
 The tables own their entries, but strings and initializer lists borrow storage.
 Initialize `ProfileMetadata` directly as a static constexpr aggregate: its
@@ -91,8 +101,7 @@ its backing array expires at the end of the expression, and the constexpr
 result is rejected. String views must also refer to static, immutable storage.
 The runtime mirrors accessor exposes a span over the same static array.
 Constant evaluation does not validate URL syntax or routing semantics; fixtures
-must still test those. Parser IDs are checked for collisions by the consumer's
-registry, not by an individual declaration. `suggest_catalog` remains runtime
+must still test those. `suggest_catalog` remains runtime
 behavior and must select an existing catalog.
 
 Artwork declarations accept a constexpr `EmbeddedImage` directly:
@@ -112,30 +121,14 @@ calls without `STATIC_HEADER`, such as dynamic demo asset keys.
 `ArtworkDeclaration` also accepts a metadata-only callback for resource values
 that cannot be expressed as a static image. Callbacks must not perform I/O.
 
-## Prototype scope and compilation
+## Runtime implementation
 
-Demo and Kitsu demonstrate the adapter. Kitsu reuses one getter class for two
-catalogs sharing a profile, including its existing request headers and artwork.
-The existing virtual interface and owning Info types remain compatible:
-`Parser::identifier()` still returns std::string, and `ParserInfo` remains display
-metadata. The static ID lives in ParserMetadata for this prototype. A global
-migration of ID return types is a separate change.
-
-Only small factory thunks and the CRTP constructor are instantiated per source.
-Enumeration, lookup and identity binding live in ParserDeclaration.cpp.
-Compile-failure tests cover duplicate IDs, unknown profile references and empty
-parser IDs. Runtime tests cover shared profiles, independent ownership and
-identity binding. Public concrete parser headers now include concrete getter
-headers for the generated factories; this has a measurable compile-time cost.
-Keeping concrete parser definitions behind registration functions is a possible
-follow-up if that cost matters to consumers.
-
-Profile address accessors remain virtual for compatibility with existing profiles.
-Declarative profiles inherit the base accessors rather than overriding them;
-legacy implementations continue to supply their addresses through overrides.
-The bound address views borrow static declaration storage and remain valid after
-the parser is destroyed. ProfileSession still copies its binding data, preserving
-session isolation and the existing runtime override behavior.
+`DeclaredParser<T>` passes the concrete class's static tables to
+`DeclarationParser`. Enumeration, ID lookup and metadata binding are shared in
+`ParserDeclaration.cpp`. The concrete getter and profile types must be complete
+where their factories are generated. Runtime profiles can borrow the static
+address lists after the parser is destroyed. Each session owns its binding and
+resolves overrides through its request snapshots.
 
 ## Sites sharing a booru engine
 

@@ -11,7 +11,7 @@ services. Include the specific header for the type you use.
 | `images/` | Image containers and browsing | `ImageContainerInfo.hpp`, `ImagesGetter.hpp` |
 | `media/` | Shared value models and resource transformations | `MediaInfo.hpp`, `Image.hpp`, `RelatedWork.hpp`, `Recommendation.hpp`, `ResourceAdapter.hpp` |
 | `catalog/` | Content catalogs, cards, search and pagination | `CatalogInfo.hpp`, `CatalogRootGetter.hpp`, `CatalogEntry.hpp`, `SearchQuery.hpp`, `SearchCapabilities.hpp` |
-| `source/` | Parser registration, profiles and authentication | `Parser.hpp`, `ParserInfo.hpp`, `ParserProfile.hpp`, `ProfileSession.hpp`, `SessionConfig.hpp` |
+| `source/` | Parser registration, profiles and authentication | `Parser.hpp`, `ParserInfo.hpp`, `ParserDeclaration.hpp`, `ParserProfile.hpp`, `ProfileSession.hpp`, `SessionConfig.hpp` |
 | `source/overrides/` | Signed remote replacements for source settings | `SourceOverrides.hpp`, `ProfileOverrides.hpp`, `SourceOverridesManager.hpp` |
 | `net/` | HTTP value types, cookies and transport backends | `Request.hpp`, `Response.hpp`, `HttpClientConfig.hpp`, `HttpClient.hpp` |
 | `runtime/` | Applying profile configuration and sharing execution services | `RequestContext.hpp`, `RuntimeServices.hpp`, `Logger.hpp` |
@@ -25,6 +25,11 @@ services. Include the specific header for the type you use.
 `CatalogInfo` identifies one selectable content catalog and its capabilities and
 request profile. `ProfileInfo` describes a request profile. Their identities are
 independent; several catalogs may use one profile.
+
+For static source definitions, `DeclaredParser<T>` reads `T::declaration` and
+`engines::DeclaredBooruParser<T>` binds the image engine to `T::site`.
+Both implement the same runtime `Parser` interface.
+[Parser declarations and factory lifetimes](parser-declarations.md)
 
 `Info` denotes descriptive data, not every value type: `Image`, `Comment`, `Tag`
 and `Rating` retain their domain names. `Config` denotes settings. `Getter`
