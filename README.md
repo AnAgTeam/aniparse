@@ -295,7 +295,7 @@ aniparse_embed_images(
     NAMESPACE example::artwork
     FUNCTION find_image
     HEADER example/Artwork.hpp
-    FILES icon.webp banner.png
+    KEYED_FILES kitsu/icon=icon.webp kitsu/banner=banner.png
 )
 ```
 
@@ -313,8 +313,13 @@ std::optional<aniparse::EmbeddedImage> find_image(std::string_view key);
 }
 ```
 
-Keys are paths relative to `ROOT`, such as `icon.webp`; unknown keys return
-`std::nullopt`. Assign a known image with `catalog.icon = *artwork::find_image("icon.webp")`.
+Use `KEYED_FILES` to map stable artwork IDs to files relative to `ROOT`.
+Use the lowercase parser slug and a snake_case asset name, such as `kitsu/icon`
+for a shared icon, `kitsu/banner` for a banner, or `kitsu/manga_icon` for a
+catalog-specific icon. Moving or re-encoding an asset only changes its mapped path.
+Plain `FILES` entries retain their relative paths as keys.
+The runtime lookup returns `std::nullopt` for unknown keys.
+Assign a known image with `catalog.icon = *artwork::find_image("kitsu/icon")`.
 The helper requires host Python 3.8+ only when invoked, tracks the listed files
 as build dependencies, and preserves their encoded bytes. It supports PNG, WebP,
 JPEG, GIF, AVIF, SVG, and ICO by extension; consumers choose which formats they can

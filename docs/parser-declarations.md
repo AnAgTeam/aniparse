@@ -107,8 +107,12 @@ behavior and must select an existing catalog.
 Artwork declarations accept a constexpr `EmbeddedImage` directly:
 
 ```cpp
-.icon = detail::parser_artwork("kitsu/assets/icon.png"),
+.icon = detail::parser_artwork("kitsu/icon"),
 ```
+
+Declare the mapping in CMake with `KEYED_FILES kitsu/icon=kitsu/assets/icon.png`.
+Use `<parser_slug>/<asset_name>` for artwork IDs, for example `kitsu/banner`
+or `kitsu/manga_icon` when a catalog has distinct artwork.
 
 With `STATIC_HEADER` enabled on `aniparse_embed_images`, the generated header
 contains external byte-array declarations and a small constexpr descriptor table.

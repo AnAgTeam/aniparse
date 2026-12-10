@@ -69,7 +69,7 @@ def generate_static(images, namespace, function, header):
     return "\n".join(definitions), "\n".join(declarations)
 
 
-def generate(root, files, namespace, function, header, static_lookup=False):
+def generate(root, files, namespace, function, header, static_lookup=False, keyed_files=()):
     identifier = r"[A-Za-z_][A-Za-z_0-9]*"
     if not re.fullmatch(identifier + r"(?:::" + identifier + r")*", namespace):
         raise ValueError("invalid C++ namespace")
@@ -79,9 +79,16 @@ def generate(root, files, namespace, function, header, static_lookup=False):
         raise ValueError("invalid C++ header path")
     root = root.resolve()
     images = {}
-    for file in files:
+    entries = [(None, file) for file in files]
+    for entry in keyed_files:
+        key, separator, file = entry.partition("=")
+        if not (key and separator and file):
+            raise ValueError("expected key=path: " + entry)
+        entries.append((key, file))
+    for alias, file in entries:
         path = (root / file).resolve()
-        key = path.relative_to(root).as_posix()
+        relative_path = path.relative_to(root).as_posix()
+        key = alias or relative_path
         if key in images:
             raise ValueError("duplicate image key: " + key)
         mime = MIME_TYPES.get(path.suffix.lower())
@@ -152,10 +159,14 @@ def main():
     parser.add_argument("--function", required=True)
     parser.add_argument("--header", required=True)
     parser.add_argument("--header-output", type=Path)
-    parser.add_argument("--files", required=True, nargs="+")
+    parser.add_argument("--files", nargs="+", default=[])
+    parser.add_argument("--keyed-files", nargs="+", default=[])
     args = parser.parse_args()
+    if not (args.files or args.keyed_files):
+        parser.error("expected --files or --keyed-files")
     try:
-        source = generate(args.root, args.files, args.namespace, args.function, args.header, bool(args.header_output))
+        source = generate(args.root, args.files, args.namespace, args.function, args.header,
+                          bool(args.header_output), args.keyed_files)
         if args.header_output:
             source, declarations = source
             args.header_output.parent.mkdir(parents=True, exist_ok=True)
