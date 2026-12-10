@@ -177,6 +177,7 @@ add_library(aniparse ${aniparse_library_type}
 	"src/source/overrides/SourceOverrides.cpp" "include/aniparse/source/overrides/SourceOverrides.hpp" "include/aniparse/source/overrides/ProfileOverrides.hpp"
 	"src/source/overrides/SourceOverridesManager.cpp" "include/aniparse/source/overrides/SourceOverridesManager.hpp"
 	"include/aniparse/source/overrides/MirrorSource.hpp"
+	"src/source/ParserDeclaration.cpp" "include/aniparse/source/ParserDeclaration.hpp"
 	"src/source/Parser.cpp" "include/aniparse/source/Parser.hpp"
 
 	"src/anime/AnimeGetter.cpp" "include/aniparse/anime/AnimeGetter.hpp"

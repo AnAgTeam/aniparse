@@ -195,6 +195,7 @@ protected:
 	CatalogRootGetter& operator=(CatalogRootGetter&&) = default;
 
 private:
+    friend class DeclarationParser;
 	CatalogInfo info_;
 };
 

@@ -58,11 +58,11 @@ Result<ProfileSession> ParserProfile::restore_session(std::shared_ptr<const Runt
 void ParserProfile::configure(ParserConfig&) const {}
 
 std::span<const std::string_view> ParserProfile::mirrors() const {
-	return {};
+	return declared_mirrors_;
 }
 
 std::string ParserProfile::canonical_base_url() const {
-	return {};
+	return std::string(declared_canonical_base_url_);
 }
 
 std::optional<AuthInfo> ParserProfile::auth_info() const {

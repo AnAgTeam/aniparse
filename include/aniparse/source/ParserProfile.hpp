@@ -143,14 +143,15 @@ public:
 	 * One mirror set serves every catalog referencing this profile. The single source of truth a getter's fetch path
 	 * (RequestContext::base_url) and the mirror choices (ProfileSession::mirror_choices) both read;
 	 * a remote override keyed by parser and profile may supersede it when
-	 * the next operation snapshot is captured. Default: none.
+	 * the next operation snapshot is captured. The base implementation returns
+	 * the static defaults bound by a declarative factory, or none for an unbound profile.
 	 * @return The built-in base URLs; empty for a source with no selectable mirrors.
 	 */
 	[[nodiscard]] virtual std::span<const std::string_view> mirrors() const;
 
 	/**
 	 * @brief Declare this profile's built-in public frontend origin.
-	 * @return An owned origin URL, or an empty string when none is declared.
+	 * @return The bound declarative origin URL, or an empty string when none is declared.
 	 * @note Pure metadata used by overrides generation. Request-time code resolves
 	 * overrides through the no-argument RequestContext::canonical_base_url().
 	 */
@@ -196,6 +197,7 @@ protected:
 	ParserProfile& operator=(ParserProfile&&) = default;
 
 private:
+    friend class DeclarationParser;
     friend struct Parser;
     std::shared_ptr<const detail::ProfileBinding> make_binding() const;
     bool owns(const RequestContext& context) const;
@@ -204,5 +206,8 @@ private:
         RequestContext base, WebLoginEventKind event, WebLoginState state, bool pinned) const;
 	std::string parser_id_;
 	ProfileInfo info_;
+    // Borrow immutable static declaration storage; profiles may outlive their parser.
+    std::span<const std::string_view> declared_mirrors_;
+    std::string_view declared_canonical_base_url_;
 };
 } // namespace aniparse

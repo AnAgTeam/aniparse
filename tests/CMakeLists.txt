@@ -15,6 +15,7 @@ add_executable(aniparse-tests
 	"PolymorphicInterfacesTest.cpp"
 	"AuthExportTest.cpp"
 	"ParserProfileTest.cpp"
+    "ParserDeclarationTest.cpp"
     "ProfileSessionTest.cpp"
 	"RequestorContextTest.cpp"
 	"MirrorSourceTest.cpp"
@@ -93,3 +94,9 @@ foreach(model_header IN LISTS aniparse_model_headers)
 endforeach()
 add_library(aniparse-model-headers OBJECT ${aniparse_model_checks})
 target_link_libraries(aniparse-model-headers PRIVATE aniparse::models)
+
+configure_file(ParserDeclarationCompileTest.cmake.in declaration-compile.cmake.in @ONLY)
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/declaration-compile-$<CONFIG>.cmake"
+    INPUT "${CMAKE_CURRENT_BINARY_DIR}/declaration-compile.cmake.in")
+add_test(NAME aniparse-declaration-compile
+    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_BINARY_DIR}/declaration-compile-$<CONFIG>.cmake")

@@ -6,7 +6,7 @@ include_guard(GLOBAL)
 # The generated translation unit stays in the build tree. Python is needed only
 # by targets opting into embedding, and runs on the build host when cross compiling.
 function(aniparse_embed_images)
-    cmake_parse_arguments(PARSE_ARGV 0 EMBED "" "TARGET;ROOT;NAMESPACE;FUNCTION;HEADER" "FILES")
+    cmake_parse_arguments(PARSE_ARGV 0 EMBED "" "TARGET;ROOT;NAMESPACE;FUNCTION;HEADER;STATIC_HEADER" "FILES")
     if(EMBED_UNPARSED_ARGUMENTS OR EMBED_KEYWORDS_MISSING_VALUES)
         message(FATAL_ERROR "Invalid aniparse_embed_images arguments")
     endif()
@@ -24,15 +24,30 @@ function(aniparse_embed_images)
     string(MAKE_C_IDENTIFIER "${EMBED_NAMESPACE}_${EMBED_FUNCTION}" name)
     set(output "${CMAKE_CURRENT_BINARY_DIR}/embedded/${EMBED_TARGET}/${name}.cpp")
     set(generator "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/embed_images.py")
+    set(header_args)
+    set(outputs "${output}")
+    set(header "${EMBED_HEADER}")
+    if(EMBED_STATIC_HEADER)
+        set(header "${EMBED_STATIC_HEADER}")
+        set(include_root "${CMAKE_CURRENT_BINARY_DIR}/embedded/include")
+        set(header_output "${include_root}/${header}")
+        list(APPEND outputs "${header_output}")
+        list(APPEND header_args --header-output "${header_output}")
+        target_include_directories(${EMBED_TARGET} PUBLIC "$<BUILD_INTERFACE:${include_root}>")
+        get_filename_component(header_directory "${header}" DIRECTORY)
+        install(FILES "${header_output}" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/${header_directory}")
+    endif()
     add_custom_command(
-        OUTPUT "${output}"
+        OUTPUT ${outputs}
         COMMAND "${Python3_EXECUTABLE}" "${generator}"
             --root "${root}" --output "${output}"
             --namespace "${EMBED_NAMESPACE}" --function "${EMBED_FUNCTION}"
-            --header "${EMBED_HEADER}" --files ${EMBED_FILES}
+            --header "${header}" ${header_args} --files ${EMBED_FILES}
         DEPENDS "${generator}" ${inputs}
         COMMENT "Embedding images for ${EMBED_TARGET} (${EMBED_FUNCTION})"
         VERBATIM
     )
     target_sources(${EMBED_TARGET} PRIVATE "${output}")
 endfunction()
+
+# STATIC_HEADER opts into generated consteval lookup; encoded bytes remain in the .cpp.
