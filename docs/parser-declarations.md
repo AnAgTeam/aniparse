@@ -110,7 +110,7 @@ Artwork declarations accept a constexpr `EmbeddedImage` directly:
 .icon = detail::parser_artwork("kitsu/icon"),
 ```
 
-Declare the mapping in CMake with `KEYED_FILES kitsu/icon=kitsu/assets/icon.png`.
+Declare the mapping in CMake with `KEYED_FILES kitsu/icon=kitsu/assets/icon.webp`.
 Use `<parser_slug>/<asset_name>` for artwork IDs, for example `kitsu/banner`
 or `kitsu/manga_icon` when a catalog has distinct artwork.
 
