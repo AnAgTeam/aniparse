@@ -10,6 +10,10 @@ installing and the project overview, see the
 @warning The library is in an early stage of development; the API may change
 substantially.
 
+- **Write a parser.** [Build and run the first offline example](https://github.com/AnAgTeam/aniparse/blob/nightly/examples/README.md#build-and-run-offline), then [choose a working source to study](https://github.com/AnAgTeam/aniparse-parsers#included-sources).
+- **Use a source in an application.** [Register the public parsers and search a catalog](https://github.com/AnAgTeam/aniparse-parsers#connect-to-an-application).
+- **Look up an operation.** Use the task table below for topics such as search filters, pagination and restoring a saved title.
+
 See @subpage architecture for the header layout, dependency boundaries and naming rules.
 
 ## The shape of it
@@ -40,6 +44,7 @@ independent of catalog selection; image-container routes have no catalog ID.
 | Write a new source | [Parser declarations](parser-declarations.md), then aniparse::CatalogRootGetter |
 | Select catalogs and interpret cards | [Content catalogs](mixed-catalog.md) |
 | Create contexts and authenticate | [Request profiles](request-profiles.md) |
+| Request the next batch of results | [Pagination](pagination.md) |
 | Build and validate search filters | [Search](search.md) |
 | Preserve work identity and restore getters | [Architecture](architecture.md), aniparse::SerializedGetterData |
 | Read recommendations and their source explanations | aniparse::Recommendation, aniparse::MangaGetter::load_similar, aniparse::AnimeGetter::load_similar |

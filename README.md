@@ -35,6 +35,10 @@ translates those operations into its own HTTP requests and HTML or JSON parsing.
 The core provides the interfaces, value models, request execution and reusable
 parsing tools. It builds as a static library by default, with an optional shared build.
 
+- **Write your first parser.** [Run the offline manga example](examples/README.md#build-and-run-offline), then [choose a public source to study](https://github.com/AnAgTeam/aniparse-parsers#included-sources).
+- **Use existing sources.** [Register a source and search its catalog](https://github.com/AnAgTeam/aniparse-parsers#connect-to-an-application).
+- **Look up an operation.** [Browse the API guides](#learn-the-api) or [check how pagination works](docs/pagination.md).
+
 ### Core and source implementations
 
 This repository contains the **library**, reusable engines and runnable examples.
@@ -61,7 +65,7 @@ Applications select which implementations to compile and register.
 ## What you can build with it
 
 - **Browse and search catalogs.** Typed filter descriptions, sorting, autocomplete
-  and item-offset pagination. Manga and anime catalogs can be separate or mixed;
+  and pagination by offset, page or cursor. Manga and anime catalogs can be separate or mixed;
   a card owns a manga getter, an anime getter, or both when the source groups them.
 - **Load work data and media.** Titles, covers, publication information, chapters
   and pages, episodes and video sources, plus optional comments, ratings,
@@ -128,25 +132,7 @@ Previews are local data; `load_info()` may make a request. The root, profile and
 item remain alive through their member coroutine calls. An anime getter uses
 `load_info()` in the same way; a mixed catalog need not return manga in every page.
 
-**To write a source**, start with the [parser declaration guide](docs/parser-declarations.md).
-It covers static profile and catalog tables and sources that share a booru engine.
-The [minimal manga parser](examples/example_manga_parser.cpp) and its
-[fixture getter](examples/ExampleManga.hpp) demonstrate the runtime interface offline.
-Separate [examples](examples/README.md) cover login,
-mixed catalogs, filters, related URLs, HTML parsing and HTTP requests.
-
-With the [dependencies](#requirements) installed, run the minimal example from
-this repository's root (the executable examples need C++23):
-
-```sh
-cmake -S . -B build -DANIPARSE_BUILD_EXAMPLES=ON -DANIPARSE_CURL_BACKEND=OFF
-cmake --build build --target aniparse-example-manga-parser
-./build/examples/aniparse-example-manga-parser
-```
-
-Multi-configuration generators may add a directory such as `Debug` before the
-executable name. This example makes no network requests and prints a fixture
-work, restores its saved identity and checks the end of its listing.
+**To write a source**, [run the minimal manga parser](examples/README.md#build-and-run-offline). It lists a fixture title and restores its saved identity. When adapting it to your source, use the [declaration guide](docs/parser-declarations.md) for profile settings and catalog registration.
 
 ## Learn the API
 

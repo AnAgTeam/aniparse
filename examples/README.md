@@ -16,12 +16,20 @@ The executable targets use C++23 for `std::println`; the core/model API is C++20
 
 ## Build and run offline
 
-With the dependencies described in the root README installed:
+From the core library root (the directory containing this examples folder), install the [build prerequisites](../README.md#requirements). If you use vcpkg, include the [toolchain option](../README.md#with-vcpkg-recommended) in the configure command. Build just the first example:
 
 ```sh
 cmake -S . -B build -DANIPARSE_BUILD_EXAMPLES=ON -DANIPARSE_CURL_BACKEND=OFF
-cmake --build build
+cmake --build build --target aniparse-example-manga-parser
 ./build/examples/aniparse-example-manga-parser
+```
+
+You should see `first: Example first` followed by a message confirming the saved getter was restored. Open `main()` in the [example](example_manga_parser.cpp) to follow the same steps in code.
+
+To try the other offline examples, build the remaining targets:
+
+```sh
+cmake --build build
 ./build/examples/aniparse-example-auth
 ./build/examples/aniparse-example-mixed_catalog
 ./build/examples/aniparse-example-search
