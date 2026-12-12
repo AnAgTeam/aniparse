@@ -4,7 +4,7 @@
 #include "ExampleClient.hpp"
 #include "ExampleManga.hpp"
 #include <aniparse/catalog/CatalogRootGetter.hpp>
-#include <aniparse/source/Parser.hpp>
+#include <aniparse/source/ParserDeclaration.hpp>
 #include <coro/sync_wait.hpp>
 #include <print>
 
@@ -28,18 +28,20 @@ protected:
     }
 };
 
-class ExampleParser final : public Parser {
+class ExampleParser final : public DeclaredParser<ExampleParser> {
 public:
-    ParserInfo info() const override { return {.name = "Example"}; }
-    std::string identifier() const override { return "Example"; }
-    void emplace_domains(EmplaceDomainsSink&) const override {} // No URL entry in this minimal source.
-protected:
-    std::vector<CatalogInfo> catalog_descriptors() const override {
-        return {{.id = "main", .name = "Manga", .kinds = catalog_kinds::manga}};
-    }
-    std::unique_ptr<CatalogRootGetter> make_catalog_getter_impl(CatalogInfo catalog) const override {
-        return std::make_unique<ExampleCatalog>(std::move(catalog));
-    }
+    inline static constexpr auto declaration = ParserDeclaration{
+        .info = {.id = "Example", .name = "Example"},
+        .profiles = {make_profile_decl<ParserProfile>(examples::default_profile)},
+        .catalogs = {
+            make_catalog_decl<ExampleCatalog>({
+                .id = "main",
+                .name = "Manga",
+                .profile_id = examples::default_profile.id,
+                .kinds = catalog_kinds::manga,
+            }),
+        },
+    };
 };
 
 int main() {

@@ -2,6 +2,7 @@
 #include "ExampleClient.hpp"
 #include "ExampleManga.hpp"
 #include <aniparse/catalog/CatalogRootGetter.hpp>
+#include <aniparse/source/ParserDeclaration.hpp>
 #include <aniparse/source/ParserStore.hpp>
 #include <coro/sync_wait.hpp>
 #include <print>
@@ -24,27 +25,30 @@ protected:
     }
 };
 
-class DestinationParser final : public Parser {
+class DestinationParser final : public DeclaredParser<DestinationParser> {
 public:
-    ParserInfo info() const override { return {.name = "Destination"}; }
-    std::string identifier() const override { return "Destination"; }
-    void emplace_domains(EmplaceDomainsSink& sink) const override {
-        sink.add_domain("example.com");
-        sink.add_domain("legacy.example.com");
-    }
+    inline static constexpr ProfileMetadata reader_profile{
+        .id = "reader",
+        .name = "Reader account",
+        .domains = {"example.com"},
+    };
+
+    inline static constexpr auto declaration = ParserDeclaration{
+        .info = {.id = "Destination", .name = "Destination"},
+        .profiles = {make_profile_decl<ParserProfile>(reader_profile)},
+        .catalogs = {
+            make_catalog_decl<DestinationCatalog>({
+                .id = "books",
+                .name = "Books",
+                .profile_id = reader_profile.id,
+                .kinds = catalog_kinds::manga,
+            }),
+        },
+    };
+
     std::optional<std::string> suggest_catalog(const ParsedUrl& url) const override {
-        if (url.path() == "/manga/first") return "books";
+        if (url.path() == "/manga/first") return std::string(declaration.catalogs.front().info.id);
         return std::nullopt;
-    }
-protected:
-    std::vector<ProfileInfo> profile_descriptors() const override {
-        return {{"reader", "Reader account"}};
-    }
-    std::vector<CatalogInfo> catalog_descriptors() const override {
-        return {{.id = "books", .name = "Books", .kinds = catalog_kinds::manga, .profile_id = "reader"}};
-    }
-    std::unique_ptr<CatalogRootGetter> make_catalog_getter_impl(CatalogInfo catalog) const override {
-        return std::make_unique<DestinationCatalog>(std::move(catalog));
     }
 };
 

@@ -3,7 +3,7 @@
 #include "ExampleClient.hpp"
 #include "ExampleManga.hpp"
 #include <aniparse/catalog/CatalogRootGetter.hpp>
-#include <aniparse/source/Parser.hpp>
+#include <aniparse/source/ParserDeclaration.hpp>
 #include <coro/sync_wait.hpp>
 #include <array>
 #include <print>
@@ -64,18 +64,20 @@ protected:
     }
 };
 
-class MixedParser final : public Parser {
+class MixedParser final : public DeclaredParser<MixedParser> {
 public:
-    ParserInfo info() const override { return {.name = "Mixed example"}; }
-    std::string identifier() const override { return "MixedExample"; }
-    void emplace_domains(EmplaceDomainsSink&) const override {}
-protected:
-    std::vector<CatalogInfo> catalog_descriptors() const override {
-        return {{.id = "mixed", .name = "All works", .kinds = catalog_kinds::manga | catalog_kinds::anime}};
-    }
-    std::unique_ptr<CatalogRootGetter> make_catalog_getter_impl(CatalogInfo catalog) const override {
-        return std::make_unique<MixedCatalog>(std::move(catalog));
-    }
+    inline static constexpr auto declaration = ParserDeclaration{
+        .info = {.id = "MixedExample", .name = "Mixed example"},
+        .profiles = {make_profile_decl<ParserProfile>(examples::default_profile)},
+        .catalogs = {
+            make_catalog_decl<MixedCatalog>({
+                .id = "mixed",
+                .name = "All works",
+                .profile_id = examples::default_profile.id,
+                .kinds = catalog_kinds::manga | catalog_kinds::anime,
+            }),
+        },
+    };
 };
 
 int main() {

@@ -1,6 +1,6 @@
 // Offline token login: a clean candidate, explicit session adoption and persistence.
 #include "ExampleClient.hpp"
-#include <aniparse/source/Parser.hpp>
+#include <aniparse/source/ParserDeclaration.hpp>
 #include <coro/sync_wait.hpp>
 #include <print>
 
@@ -29,15 +29,12 @@ protected:
     }
 };
 
-class TokenParser final : public Parser {
+class TokenParser final : public DeclaredParser<TokenParser> {
 public:
-    ParserInfo info() const override { return {.name = "Example"}; }
-    std::string identifier() const override { return "Example"; }
-    void emplace_domains(EmplaceDomainsSink&) const override {}
-protected:
-    std::unique_ptr<ParserProfile> make_profile_impl(ProfileInfo info) const override {
-        return std::make_unique<TokenProfile>(std::move(info));
-    }
+    inline static constexpr auto declaration = ParserDeclaration{
+        .info = {.id = "Example", .name = "Example"},
+        .profiles = {make_profile_decl<TokenProfile>(examples::default_profile)},
+    };
 };
 
 int main() {

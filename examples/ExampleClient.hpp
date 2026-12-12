@@ -1,5 +1,5 @@
 #pragma once
-#include "aniparse/source/Parser.hpp"
+#include "aniparse/source/ParserDeclaration.hpp"
 #include "aniparse/net/backends/curl/CurlHttpClient.hpp"
 
 namespace aniparse::examples {
@@ -36,14 +36,22 @@ inline std::shared_ptr<RuntimeServices> make_services() {
     return services;
 }
 
-// Parsing-only tutorials still bind sessions through the ordinary parser factory.
+inline constexpr ProfileMetadata default_profile{
+    .id = default_profile_id,
+    .name = "Default",
+};
+
+// Parsing-only tutorials bind their session through the ordinary profile factory.
+class FixtureParser final : public DeclaredParser<FixtureParser> {
+public:
+    inline static constexpr auto declaration = ParserDeclaration{
+        .info = {.id = "Example", .name = "Example"},
+        .profiles = {make_profile_decl<ParserProfile>(default_profile)},
+    };
+};
+
 inline std::unique_ptr<ParserProfile> make_profile() {
-    struct ExampleParser final : Parser {
-        ParserInfo info() const override { return {.name = "Example"}; }
-        std::string identifier() const override { return "Example"; }
-        void emplace_domains(EmplaceDomainsSink&) const override {}
-    } parser;
-    return parser.make_profile(default_profile_id);
+    return FixtureParser{}.make_profile(default_profile_id);
 }
 
 } // namespace aniparse::examples
