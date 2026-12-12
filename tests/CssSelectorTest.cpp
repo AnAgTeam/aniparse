@@ -12,6 +12,7 @@
 #include <aniparse/html/CompiledSelector.hpp>
 
 #include <string>
+#include <utility>
 
 using namespace aniparse::html;
 
@@ -66,6 +67,23 @@ TEST_CASE("SelectorCompiler batch compiles reusing one parser") {
     CHECK_THROWS_AS(compiler.compile("a["), SelectorParseError);
     // The compiler stays usable after a failed parse.
     CHECK(compiler.compile("span.tag"));
+}
+
+TEST_CASE("Batch selectors remain usable after the compiler and siblings are destroyed") {
+    auto selectors = [] {
+        SelectorCompiler compiler;
+        auto first = compiler.compile("#content a");
+        {
+            auto sibling = compiler.compile("div#side");
+        }
+        auto moved = std::move(compiler);
+        return std::pair(std::move(first), moved.compile("span.tag"));
+    }();
+
+    auto document = parse_html(selector_test_html);
+    CHECK(document.query_all(selectors.first).size() == 2);
+    selectors.first = std::move(selectors.second);
+    CHECK(document.query_all(selectors.first).size() == 1);
 }
 
 TEST_CASE("HTMLDocument::query finds the first matching element") {

@@ -6,9 +6,11 @@
 #pragma once
 #include "aniparse/utility/Expected.hpp"
 
+#include <memory>
 #include <string_view>
 #include <stdexcept>
 
+typedef struct lxb_css_memory lxb_css_memory_t;
 typedef struct lxb_css_parser lxb_css_parser_t;
 typedef struct lxb_css_selector_list lxb_css_selector_list_t;
 
@@ -26,8 +28,8 @@ struct SelectorParseError : std::runtime_error {
  * @brief A CSS selector parsed once into lexbor's form, ready to match.
  * Parsing (the fallible step) happens on construction; matching through
  * DOMElementView::query / HTMLDocument::query is infallible.
- * The compiled list owns its own memory and is not tied to the lifetime
- * of the parser that produced it.
+ * Selectors compiled by one compiler share a pool. Each selector keeps
+ * the pool alive independently of the compiler and other selectors.
  * @note Non-copyable, movable. Not thread safe to move while in use.
  */
 class CompiledSelector {
@@ -48,22 +50,22 @@ public:
 	 * The other selector becomes invalid.
 	 * @param other The selector to take ownership
 	 */
-	CompiledSelector(CompiledSelector&& other) noexcept;
+	CompiledSelector(CompiledSelector&& other) noexcept = default;
 
 	/**
 	 * @brief Take ownership from other selector.
 	 * The other selector becomes invalid.
 	 * @param other The selector to take ownership
 	 */
-	CompiledSelector& operator=(CompiledSelector&& other) noexcept;
+	CompiledSelector& operator=(CompiledSelector&& other) noexcept = default;
 
 	CompiledSelector(const CompiledSelector&)            = delete;
 	CompiledSelector& operator=(const CompiledSelector&) = delete;
 
 	/**
-	 * @brief Destroy and free the compiled selector list.
+	 * @brief Release this selector’s share of the pool.
 	 */
-	~CompiledSelector();
+	~CompiledSelector() = default;
 
 	/**
 	 * @return true if the selector holds a valid parsed list, false otherwise
@@ -78,9 +80,9 @@ public:
 	[[nodiscard]] lxb_css_selector_list_t* get() const noexcept;
 
 private:
-	explicit CompiledSelector(lxb_css_selector_list_t* list) noexcept;
+	explicit CompiledSelector(std::shared_ptr<lxb_css_selector_list_t> list) noexcept;
 
-	lxb_css_selector_list_t* list_ = nullptr;
+	std::shared_ptr<lxb_css_selector_list_t> list_;
 };
 
 /**
@@ -136,6 +138,7 @@ public:
 	[[nodiscard]] expected<CompiledSelector, SelectorParseError> try_compile(std::string_view selector);
 
 private:
+	std::shared_ptr<lxb_css_memory_t> pool_;
 	lxb_css_parser_t* parser_ = nullptr;
 };
 
