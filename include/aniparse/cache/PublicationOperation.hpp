@@ -2,6 +2,7 @@
 #include "aniparse/detail/PublishedFlight.hpp"
 
 #include <optional>
+#include <type_traits>
 #include <utility>
 
 namespace aniparse {
@@ -14,7 +15,7 @@ template<class T, class Fetch>
 class [[nodiscard]] PublicationOperation {
     struct FetchAwaiter final : detail::PublicationFetch {
         Fetch callable;
-        std::optional<RequestTask<std::shared_ptr<const T>>> child;
+        std::optional<std::invoke_result_t<Fetch&>> child;
 
         explicit FetchAwaiter(Fetch&& fetch) : callable(std::move(fetch)) {}
 
@@ -27,8 +28,15 @@ class [[nodiscard]] PublicationOperation {
             return child->operator co_await().await_suspend(parent);
         }
 
-        Result<detail::PublishedSnapshot> await_resume() override {
-            return std::move(*child).operator co_await().await_resume();
+        Result<PublishedValue<void>> await_resume() override {
+            auto result = std::move(*child).operator co_await().await_resume();
+            if (!result) return unexpected(std::move(result).error());
+            if constexpr (std::is_same_v<std::invoke_result_t<Fetch&>, RequestTask<PublishedValue<T>>>) {
+                return PublishedValue<void>{std::move(result->value), result->fresh_until};
+            } else {
+                std::shared_ptr<const T> value = std::move(*result);
+                return PublishedValue<void>{std::move(value)};
+            }
         }
     };
 

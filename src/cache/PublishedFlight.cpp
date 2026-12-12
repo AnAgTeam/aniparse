@@ -46,8 +46,10 @@ void PublishedFlightBase::complete() noexcept {
 
 PublicationAttempt::PublicationAttempt(PublicationState& state) : state_(state) {
     std::lock_guard lock(state_.mutex);
-    cached_ = state_.snapshot.load();
-    if (cached_) return;
+    if (state_.snapshot.fresh()) {
+        cached_ = state_.snapshot.value;
+        return;
+    }
     if (!state_.flight) {
         state_.flight = std::make_shared<PublishedFlight>();
         leader_ = true;
@@ -68,12 +70,15 @@ void PublicationAttempt::finish() noexcept {
     flight_->complete();
 }
 
-void PublicationAttempt::publish(Result<PublishedSnapshot> result, bool cancelled) {
+void PublicationAttempt::publish(Result<PublishedValue<void>> result, bool cancelled) {
     if (cancelled) {
         flight_->outcome = make_request_error(RequestErrorCode::Cancelled, "Cache load cancelled");
+    } else if (!result) {
+        flight_->outcome = unexpected(std::move(result).error());
     } else {
-        flight_->outcome = std::move(result);
-        if (flight_->outcome) state_.snapshot.store(*flight_->outcome);
+        flight_->outcome = result->value;
+        std::lock_guard lock(state_.mutex);
+        state_.snapshot = result->fresh() ? std::move(*result) : PublishedValue<void>{};
     }
     finish();
 }

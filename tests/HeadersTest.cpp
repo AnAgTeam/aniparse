@@ -92,3 +92,19 @@ TEST_CASE("parse_header_block round-trips to_header_lines", "[headers]") {
 
 	REQUIRE(parse_header_block(block) == original);
 }
+
+TEST_CASE("Explicit cache freshness uses the remaining unambiguous max-age", "[headers]") {
+	using namespace std::chrono_literals;
+	Headers headers{{"Cache-Control", R"(custom="x,no-cache", public)"},
+	                {"cache-control", R"(MAX-AGE="600")"}, {"Age", "17"}};
+	CHECK(headers.remaining_max_age() == 583s);
+	for (const auto& directive : {"no-store", "No-Cache", "max-age=90"}) {
+		auto restricted = headers;
+		restricted.append("cache-control", directive);
+		CHECK(restricted.remaining_max_age() == 0s);
+	}
+	for (const auto& value : {"public", "max-age=0", "max-age=-1", "max-age=60s"}) {
+		Headers unusable{{"cache-control", value}};
+		CHECK(unusable.remaining_max_age() == 0s);
+	}
+}

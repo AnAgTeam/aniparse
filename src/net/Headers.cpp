@@ -5,9 +5,77 @@
  */
 #include "aniparse/net/Headers.hpp"
 
+#include <charconv>
+#include <optional>
 #include <stdexcept>
 
 namespace aniparse {
+
+namespace {
+
+std::string_view trim_ows(std::string_view value) {
+	const auto first = value.find_first_not_of(" \t");
+	if (first == value.npos) return {};
+	return value.substr(first, value.find_last_not_of(" \t") - first + 1);
+}
+
+std::optional<std::chrono::seconds> delta_seconds(std::string_view text) {
+	unsigned seconds{};
+	if (text.empty()) return std::nullopt;
+	const auto end = text.data() + text.size();
+	const auto [ptr, error] = std::from_chars(text.data(), end, seconds);
+	if (error != std::errc{} || ptr != end) return std::nullopt;
+	return std::chrono::seconds(seconds);
+}
+
+// A quoted extension argument may contain commas and escaped quotes.
+std::string_view next_directive(std::string_view& field) {
+	bool quoted = false;
+	for (size_t i = 0; i < field.size(); ++i) {
+		if (quoted && field[i] == '\\' && i + 1 < field.size()) {
+			++i;
+		} else if (field[i] == '"') {
+			quoted = !quoted;
+		} else if (!quoted && field[i] == ',') {
+			const auto directive = field.substr(0, i);
+			field.remove_prefix(i + 1);
+			return directive;
+		}
+	}
+	return std::exchange(field, {});
+}
+
+} // namespace
+
+std::chrono::seconds Headers::remaining_max_age() const {
+	using Seconds = std::chrono::seconds;
+	std::optional<Seconds> max_age;
+	std::optional<Seconds> age;
+	for (const auto& [name, value] : entries_) {
+		if (iequal(name, "Age")) {
+			if (age) return Seconds::zero();
+			age = delta_seconds(trim_ows(value));
+			if (!age) return Seconds::zero();
+		}
+		if (!iequal(name, "Cache-Control")) continue;
+		std::string_view field = value;
+		while (!field.empty()) {
+			const auto directive = next_directive(field);
+			const auto equals = directive.find('=');
+			const auto key = trim_ows(directive.substr(0, equals));
+			if (iequal(key, "no-store") || iequal(key, "no-cache")) return Seconds::zero();
+			if (!iequal(key, "max-age")) continue;
+			if (max_age || equals == directive.npos) return Seconds::zero();
+			auto argument = trim_ows(directive.substr(equals + 1));
+			if (argument.size() >= 2 && argument.front() == '"' && argument.back() == '"') {
+				argument = argument.substr(1, argument.size() - 2);
+			}
+			max_age = delta_seconds(argument);
+			if (!max_age) return Seconds::zero();
+		}
+	}
+	return std::max(Seconds::zero(), max_age.value_or(Seconds::zero()) - age.value_or(Seconds::zero()));
+}
 
 Headers::Headers(std::initializer_list<value_type> entries) {
 	for (const value_type& entry : entries) {

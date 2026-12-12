@@ -25,7 +25,8 @@ namespace aniparse {
  * @param cell   Cache handle, taken by value so it is kept alive for the whole
  *               call — a concurrent evict/clear cannot free the cell across the
  *               co_await.
- * @param fetch  Invocable returning `RequestTask<std::shared_ptr<const T>>`;
+ * @param fetch  Invocable returning `RequestTask<std::shared_ptr<const T>>` for unlimited
+ *               freshness or `RequestTask<PublishedValue<T>>` for a per-result deadline;
  *               owned by the task and called at most once, only on a
  *               cold cell. A lambda whose body calls non-const RequestContext
  *               methods (request / request_json / ...) must be declared `mutable`,

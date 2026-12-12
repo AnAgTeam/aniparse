@@ -497,3 +497,23 @@ TEST_CASE("A moved publication retains its move-only fetch across suspension") {
     gate.set();
     CHECK(*completed(moved_parent).value() == "retained");
 }
+
+CORO_TEST_CASE("Expired published values retry while existing readers retain their snapshot") {
+	using namespace std::chrono_literals;
+	ResourceCache cache;
+	auto cell = cache.get<Republishable<std::string>>();
+	const auto deadline = std::chrono::steady_clock::now() + 10ms;
+	auto first = co_await ensure_published(cell, [deadline]() -> RequestTask<PublishedValue<std::string>> {
+		co_return PublishedValue<std::string>{str("original"), deadline};
+	});
+	REQUIRE(first);
+	std::this_thread::sleep_until(deadline);
+	CHECK_FALSE(cell->is_fetched());
+	CHECK_FALSE(cell->snapshot());
+	int calls = 0;
+	auto refreshed = co_await ensure_published(cell, ok_fetch(calls, "replacement"));
+	REQUIRE(refreshed);
+	CHECK(**refreshed == "replacement");
+	CHECK(**first == "original");
+	CHECK(calls == 1);
+}

@@ -3,7 +3,7 @@
  */
 #pragma once
 #include "aniparse/utility/Result.hpp"
-#include "aniparse/utility/AtomicSharedPtr.hpp"
+#include "aniparse/cache/PublishedValue.hpp"
 
 #include <coroutine>
 #include <exception>
@@ -60,9 +60,9 @@ struct PublishedFlight : PublishedFlightBase {
 // Each cell is reached exclusively through its typed Republishable<T>.
 struct PublicationState {
     PublicationState() = default;
-    explicit PublicationState(PublishedSnapshot current) : snapshot(std::move(current)) {}
+    explicit PublicationState(PublishedValue<void> current) : snapshot(std::move(current)) {}
 
-    AtomicSharedPtr<const void> snapshot;
+    PublishedValue<void> snapshot; // Guarded by mutex together with flight.
     std::mutex mutex;
     std::shared_ptr<PublishedFlight> flight;
 };
@@ -74,7 +74,7 @@ public:
     virtual ~PublicationFetch() = default;
     virtual bool await_ready() = 0;
     virtual std::coroutine_handle<> await_suspend(Parent parent) noexcept = 0;
-    virtual Result<PublishedSnapshot> await_resume() = 0;
+    virtual Result<PublishedValue<void>> await_resume() = 0;
 };
 
 RequestTask<PublishedSnapshot> run_publication(std::shared_ptr<PublicationState> state,
@@ -89,7 +89,7 @@ public:
     bool is_leader() const noexcept { return leader_; }
     PublishedSnapshot take_cached() noexcept { return std::move(cached_); }
     PublishedFlight::Waiter waiter() const { return PublishedFlight::Waiter{flight_}; }
-    void publish(Result<PublishedSnapshot> result, bool cancelled);
+    void publish(Result<PublishedValue<void>> result, bool cancelled);
     void fail(std::exception_ptr exception) noexcept;
     Result<PublishedSnapshot> result(bool cancelled) const;
 

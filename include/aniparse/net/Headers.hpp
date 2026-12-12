@@ -5,6 +5,7 @@
  */
 #pragma once
 #include <algorithm>
+#include <chrono>
 #include <initializer_list>
 #include <list>
 #include <string>
@@ -131,6 +132,10 @@ public:
 
 	/** Equal when the entries match one-for-one in order (names case-insensitive). */
 	[[nodiscard]] bool operator==(const Headers& other) const;
+
+	/// Remaining explicit max-age after Age, or zero when freshness is unknown
+	/// or Cache-Control requires validation or forbids storage.
+	[[nodiscard]] std::chrono::seconds remaining_max_age() const;
 
 private:
 	static constexpr size_t npos = static_cast<size_t>(-1);
