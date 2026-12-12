@@ -85,6 +85,12 @@ struct RequestError {
 	std::string body;
 };
 
+/// Returns true for request errors other than cancellation.
+template<class T>
+[[nodiscard]] constexpr bool is_failure(const Result<T>& result) noexcept {
+	return !result.has_value() && result.error().code != RequestErrorCode::Cancelled;
+}
+
 /**
  * @brief Build the failure half of a @ref Result in one call — the standard way
  * a getter reports an error, keeping the RequestError fields named at the site
