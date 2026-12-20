@@ -124,7 +124,8 @@ jobs:
             -D ANIPARSE_CURL_BACKEND=OFF `
             -D ANIPARSE_BUILD_TESTS=ON
           # Probe compiler capabilities before applying instrumentation.
-          $flags = '/O1 /Zi /DNDEBUG /fsanitize=address /D_DISABLE_STRING_ANNOTATION /D_DISABLE_VECTOR_ANNOTATION'
+          # Avoid crashes during C++ exception unwinding (LLVM issue #215376).
+          $flags = '/O1 /Zi /DNDEBUG /fsanitize=address /clang:-fsanitize-address-use-after-return=never /D_DISABLE_STRING_ANNOTATION /D_DISABLE_VECTOR_ANNOTATION'
           $link = '/DEBUG /INCREMENTAL:NO clang_rt.asan_dynamic-x86_64.lib /WHOLEARCHIVE:clang_rt.asan_dynamic_runtime_thunk-x86_64.lib'
           cmake -S . -B out/build/x64-release `
             -D "CMAKE_CXX_FLAGS_RELWITHDEBINFO=$flags" `
