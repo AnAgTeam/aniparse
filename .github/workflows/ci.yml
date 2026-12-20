@@ -106,18 +106,19 @@ jobs:
           "LIB=$env:LIB" >> $env:GITHUB_ENV
           $runtime >> $env:GITHUB_PATH
           (Split-Path $env:CLANG_CL) >> $env:GITHUB_PATH
-          $flags = '/fsanitize=address /Zi /D_DISABLE_STRING_ANNOTATION /D_DISABLE_VECTOR_ANNOTATION'
           # clang-cl ASan requires the release CRT even when keeping debug symbols.
           cmake --preset x64-release `
             -D CMAKE_BUILD_TYPE=RelWithDebInfo `
-            -D CMAKE_TRY_COMPILE_CONFIGURATION=RelWithDebInfo `
             -D "CMAKE_C_COMPILER=$env:CLANG_CL" `
             -D "CMAKE_CXX_COMPILER=$env:CLANG_CL" `
-            -D "CMAKE_CXX_FLAGS_INIT=$flags" `
-            -D CMAKE_EXE_LINKER_FLAGS_INIT=clang_rt.asan_dynamic-x86_64.lib `
-            -D "CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO=/DEBUG /INCREMENTAL:NO" `
             -D ANIPARSE_CURL_BACKEND=OFF `
             -D ANIPARSE_BUILD_TESTS=ON
+          # Probe compiler capabilities before applying instrumentation.
+          $flags = '/O1 /Zi /DNDEBUG /fsanitize=address /D_DISABLE_STRING_ANNOTATION /D_DISABLE_VECTOR_ANNOTATION'
+          $link = '/DEBUG /INCREMENTAL:NO clang_rt.asan_dynamic-x86_64.lib'
+          cmake -S . -B out/build/x64-release `
+            -D "CMAKE_CXX_FLAGS_RELWITHDEBINFO=$flags" `
+            -D "CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO=$link"
 
       - name: Build logic tests under ASan
         shell: pwsh
