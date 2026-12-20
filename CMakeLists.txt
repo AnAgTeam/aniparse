@@ -34,6 +34,7 @@ project(aniparse VERSION 0.1 LANGUAGES CXX)
 # below; without it a fresh configure fails with "install ... no DESTINATION".
 include(GNUInstallDirs)
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/AniparseEmbedImages.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tools/parser-contract-tests/Runner.cmake")
 
 # ---- SHARED VS STATIC
 #
@@ -200,6 +201,7 @@ add_library(aniparse ${aniparse_library_type}
 )
 
 set_property(TARGET aniparse PROPERTY CXX_STANDARD 20)
+add_library(aniparse::aniparse ALIAS aniparse)
 set_property(TARGET aniparse PROPERTY CXX_STANDARD_REQUIRED ON)
 
 set_target_properties(aniparse PROPERTIES
@@ -367,6 +369,10 @@ set_target_properties(aniparse PROPERTIES PREFIX "lib")
 install(DIRECTORY "include/" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES cmake/AniparseEmbedImages.cmake cmake/embed_images.py
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/aniparse")
+install(DIRECTORY tools/parser-contract-tests/
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/aniparse/parser-contract-tests")
+install(FILES tests/catch_amalgamated.cpp tests/catch_amalgamated.hpp tests/CoroTest.hpp
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/aniparse/parser-contract-tests")
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/aniparse.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
 
 install(TARGETS aniparse aniparse-models
