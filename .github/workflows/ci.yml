@@ -107,21 +107,24 @@ jobs:
           $runtime >> $env:GITHUB_PATH
           (Split-Path $env:CLANG_CL) >> $env:GITHUB_PATH
           $flags = '/fsanitize=address /Zi /D_DISABLE_STRING_ANNOTATION /D_DISABLE_VECTOR_ANNOTATION'
-          $link = '/INCREMENTAL:NO clang_rt.asan_dynamic-x86_64.lib'
-          cmake --preset x64-debug `
+          # clang-cl ASan requires the release CRT even when keeping debug symbols.
+          cmake --preset x64-release `
+            -D CMAKE_BUILD_TYPE=RelWithDebInfo `
+            -D CMAKE_TRY_COMPILE_CONFIGURATION=RelWithDebInfo `
             -D "CMAKE_C_COMPILER=$env:CLANG_CL" `
             -D "CMAKE_CXX_COMPILER=$env:CLANG_CL" `
             -D "CMAKE_CXX_FLAGS_INIT=$flags" `
-            -D "CMAKE_EXE_LINKER_FLAGS_INIT=$link" `
+            -D CMAKE_EXE_LINKER_FLAGS_INIT=clang_rt.asan_dynamic-x86_64.lib `
+            -D "CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO=/DEBUG /INCREMENTAL:NO" `
             -D ANIPARSE_CURL_BACKEND=OFF `
             -D ANIPARSE_BUILD_TESTS=ON
 
       - name: Build logic tests under ASan
         shell: pwsh
-        run: cmake --build out/build/x64-debug --target aniparse-tests
+        run: cmake --build out/build/x64-release --target aniparse-tests
 
       - name: Run tests under ASan
         shell: pwsh
         env:
           ASAN_OPTIONS: abort_on_error=1
-        run: out\build\x64-debug\tests\aniparse-tests.exe
+        run: out\build\x64-release\tests\aniparse-tests.exe
