@@ -51,9 +51,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'libasyncnet/vcpkg.json') }}
+          key: vcpkg-clang-cl-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'libasyncnet/vcpkg.json') }}
           restore-keys: |
-            vcpkg-${{ runner.os }}-
+            vcpkg-clang-cl-${{ runner.os }}-
 
       - name: Install OpenCppCoverage
         shell: pwsh
@@ -64,10 +64,12 @@ jobs:
       - name: Configure (x64-debug preset)
         shell: pwsh
         run: |
-          $clang = Join-Path $env:VCINSTALLDIR 'Tools/Llvm/x64/bin/clang-cl.exe'
+          $env:CLANG_CL = Join-Path $env:VCINSTALLDIR 'Tools/Llvm/x64/bin/clang-cl.exe'
           cmake --preset x64-debug `
-            -D "CMAKE_C_COMPILER=$clang" `
-            -D "CMAKE_CXX_COMPILER=$clang"
+            -D "CMAKE_C_COMPILER=$env:CLANG_CL" `
+            -D "CMAKE_CXX_COMPILER=$env:CLANG_CL" `
+            -D VCPKG_TARGET_TRIPLET=x64-windows-clang-cl `
+            -D "VCPKG_OVERLAY_TRIPLETS=$env:GITHUB_WORKSPACE/cmake/vcpkg"
 
       - name: Build
         shell: pwsh

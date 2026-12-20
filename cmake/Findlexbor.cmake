@@ -2,6 +2,11 @@
 set(LEXBOR_OPTIMIZATION_LEVEL "" CACHE STRING "Lexbor optimization flag, DEFAULT=") # CMAKE_BUILD_TYPE
 set(LEXBOR_BUILD_SHARED OFF CACHE BOOL "Build shared lexbor, default=OFF" FORCE)
 
+# clang-cl interprets Lexbor's Windows fallback -Wall as /Wall (every warning).
+if (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT DEFINED LEXBOR_C_FLAGS)
+	set(LEXBOR_C_FLAGS "/W3")
+endif()
+
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/lexbor")
 
 if (LEXBOR_BUILD_SHARED)

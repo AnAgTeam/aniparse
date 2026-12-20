@@ -212,10 +212,11 @@ set_target_properties(aniparse PROPERTIES
 	SOVERSION "${PROJECT_VERSION_MAJOR}"
 )
 
-target_compile_options(aniparse PRIVATE
-    $<$<CXX_COMPILER_ID:MSVC>:/W4>
-    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic>
-)
+if (MSVC)
+    target_compile_options(aniparse PRIVATE /W4)
+else()
+    target_compile_options(aniparse PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 target_compile_options(aniparse PUBLIC
 	$<$<CXX_COMPILER_ID:MSVC>:/utf-8>

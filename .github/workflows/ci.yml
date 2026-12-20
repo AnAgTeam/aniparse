@@ -44,9 +44,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'libasyncnet/vcpkg.json') }}
+          key: vcpkg-clang-cl-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'libasyncnet/vcpkg.json') }}
           restore-keys: |
-            vcpkg-${{ runner.os }}-
+            vcpkg-clang-cl-${{ runner.os }}-
 
       - name: Configure Clang lifetime diagnostics
         shell: pwsh
@@ -54,6 +54,8 @@ jobs:
           cmake --preset x64-debug
           -D "CMAKE_C_COMPILER=$env:CLANG_CL"
           -D "CMAKE_CXX_COMPILER=$env:CLANG_CL"
+          -D VCPKG_TARGET_TRIPLET=x64-windows-clang-cl
+          -D "VCPKG_OVERLAY_TRIPLETS=$env:GITHUB_WORKSPACE/cmake/vcpkg"
           -D CMAKE_CXX_FLAGS_INIT=/clang:-Werror=dangling
 
       - name: Build with Clang lifetime diagnostics
@@ -93,9 +95,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-asan-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'libasyncnet/vcpkg.json') }}
+          key: vcpkg-clang-cl-asan-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'libasyncnet/vcpkg.json') }}
           restore-keys: |
-            vcpkg-asan-${{ runner.os }}-
+            vcpkg-clang-cl-asan-${{ runner.os }}-
 
       - name: Configure clang-cl with AddressSanitizer
         run: |
@@ -111,11 +113,13 @@ jobs:
             -D CMAKE_BUILD_TYPE=RelWithDebInfo `
             -D "CMAKE_C_COMPILER=$env:CLANG_CL" `
             -D "CMAKE_CXX_COMPILER=$env:CLANG_CL" `
+            -D VCPKG_TARGET_TRIPLET=x64-windows-clang-cl `
+            -D "VCPKG_OVERLAY_TRIPLETS=$env:GITHUB_WORKSPACE/cmake/vcpkg" `
             -D ANIPARSE_CURL_BACKEND=OFF `
             -D ANIPARSE_BUILD_TESTS=ON
           # Probe compiler capabilities before applying instrumentation.
           $flags = '/O1 /Zi /DNDEBUG /fsanitize=address /D_DISABLE_STRING_ANNOTATION /D_DISABLE_VECTOR_ANNOTATION'
-          $link = '/DEBUG /INCREMENTAL:NO clang_rt.asan_dynamic-x86_64.lib'
+          $link = '/DEBUG /INCREMENTAL:NO clang_rt.asan_dynamic-x86_64.lib /WHOLEARCHIVE:clang_rt.asan_dynamic_runtime_thunk-x86_64.lib'
           cmake -S . -B out/build/x64-release `
             -D "CMAKE_CXX_FLAGS_RELWITHDEBINFO=$flags" `
             -D "CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO=$link"
