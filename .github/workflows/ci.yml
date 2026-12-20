@@ -58,6 +58,12 @@ jobs:
           -D "VCPKG_OVERLAY_TRIPLETS=$env:GITHUB_WORKSPACE/cmake/vcpkg"
           -D CMAKE_CXX_FLAGS_INIT=/clang:-Werror=dangling
 
+      - name: Show vcpkg compiler detection log on failure
+        if: failure()
+        run: |
+          $log = Join-Path $env:VCPKG_ROOT 'buildtrees/detect_compiler/config-x64-windows-clang-cl-out.log'
+          if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 160 }
+
       - name: Build with Clang lifetime diagnostics
         shell: pwsh
         run: cmake --build out/build/x64-debug --target aniparse
